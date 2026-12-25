@@ -193,6 +193,10 @@ Developers can change who counts as subscribed with the `corporate_book_user_is_
 * Fixed: the magazine page and the menu did not fit on phones.
 * Fixed: page links and "Continue reading" open the magazine at the page; bookmarks work in the pop-up reader.
 * Fixed: scheduled, pending and deleted books showed through shortcodes.
+* Fixed: two books made from one PDF: protecting one took the pages away from the other.
+* Fixed: scripts in a book's custom HTML stopped working with block themes.
+* Fixed: books set to always free had no Free tag.
+* Fixed: old copies of pages stayed in LiteSpeed and CDN caches after an update or after switching the plugin on.
 * Fixed: a payment confirmed twice at the same moment counted twice; auto-renew stopped adding days after about 20 payments; a partial refund ended access.
 * Fixed: orders that a coupon makes free could not be placed; coupon and subscription days now follow the site's time zone.
 * Fixed: forms on a page kept by a cache, or in an old tab, failed with "Something went wrong".
