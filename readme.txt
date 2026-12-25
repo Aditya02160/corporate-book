@@ -2,9 +2,9 @@
 Contributors: aditya
 Tags: corporate book, 3d book, pdf viewer, pdf embed, pdf
 Requires at least: 4.6
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,7 +73,7 @@ All of these are set for every book at once in **Corporate Book > Global Setting
 * **3D Tilt and Rotation** - Lean the 3D book back or to the side, and rotate PDF pages.
 * **Book Shelf** - `[corporate_book books="all" shelf="true"]` shows your books on a shelf.
 * **Trigger Lightbox and Link Lightbox** - Open a book in a popup from a button, a text link or your own HTML: `type="button"`, `type="link"` or `type="custom"`.
-* **Corporate Book Post URLs** - Give every book its own page at `/corporate-book/book-name/`.
+* **Corporate Book Post URLs** - Give every book its own page at `/business-magazine/book-name/`.
 * **Auto Generate Thumb** - The book editor makes the thumbnail from the first page of the PDF.
 
 ### Print copies (offline)
@@ -103,17 +103,20 @@ Readers can buy printed books as well as the digital subscription.
 ### More for readers
 * **Coupons:** Global Settings > Shipping & Selling > Coupon Codes, one per line (`WELCOME10 | 10%`, `FLAT100 | 100`, optionally `| 2026-12-31` as the last day).
 * **Delivery estimate:** the Delivery days column of the courier-rate table shows "Delivery in about 1-2 days" in the cart.
-* **Free for limited days:** set a book's Subscription to **Free until a date**, or Global Settings > Subscription > **Everyone Reads Free Until** for every book; a "Free to read until" badge shows meanwhile.
-* **Page links:** anyone can click **Copy link to this page** under a book (or add `?cb_from=20` to the book's address). A reader opening the book for the first time from that link gets the free preview starting at that page; readers who already used their free pages keep them.
+* **Free for the first days:** Global Settings > Subscription > **New Magazines Are Free For (days)**: with 7, every new magazine is free for everyone for its first 7 days (the publish day is day 1, in your site's time zone) and then locks by itself. A book can have its own rule in its Book tab, **Who Can Read It**: free for the first days, free until a date, subscribers only, or always free. **Everyone Reads Free Until** opens every book for a promotion. Covers show a Free tag and the last free day meanwhile.
+* **Page links:** anyone can click **Copy link to this page** in the reader (or add `?cb_from=20` to the book's address). The link opens the magazine at that page; a reader opening the book for the first time gets the free preview starting there, and readers who already used their free pages keep them.
+* **More free pages with an account:** Global Settings > Subscription > **Free Preview After Sign In (%)** gives signed-in readers without a subscription a longer preview, a reason to create a free account.
 * **Gifts:** tick "This is a gift" at checkout to add a message (printed on the packing slip, no prices). On the Subscription page, "Buy it as a gift" sends the days to another email; an account is made for them if needed.
 * **Cancel:** readers cancel orders that have not shipped from My account; online payments are refunded through Razorpay automatically (you are emailed if the refund fails).
 * **Returns:** for **Return Window (days)** after delivery (Global Settings > Print, default 7, 0 turns it off) readers see **Return** on the order in My account and give a reason. The order becomes **Return requested** and you get an email. Open the order: set **Returned** to approve (online payments are refunded through Razorpay, copies go back in stock, the reader is emailed; for cash on delivery you are asked to refund by hand) or set **Delivered** again to reject (the reader is emailed).
 * **Invoice:** each paid order has an invoice page (Print / Save as PDF) with a running number, your business name, address and GSTIN.
 * **Saved books** ("Save for later") on My account, and **Email me when back in stock** on sold-out books.
-* **Continue reading** from the last page and **bookmarks** under each book, kept in the reader's browser.
+* **Continue reading** from the last page and **bookmarks** in the reader, kept in the reader's browser; "Continue reading" on My account opens the magazine at the page reached.
 * **Online reading with print:** Global Settings > Shipping & Selling > Online Reading With Print gives free days with each print order.
 
 ### More for you
+* **Who can read it now:** the book list and the book editor say in words what readers get at this moment, for example "Free for everyone until 31 December. It locks by itself on 1 January", and warn when the free pages cannot be made from a PDF.
+* **View as guest:** in the toolbar at the top of the site. You always read every book in full; this shows the site as a new reader sees it, with a button to switch back.
 * **Corporate Books > Sales:** print and subscription sales for 12 months, best sellers, active subscribers, readers, and anonymous reading statistics per book (opened, average pages read, how many reached the end of the free preview).
 * **Export CSV** on Print Orders; **Packing slip** and **Invoice** buttons on each order.
 * **Shiprocket:** add an API user's email and password in Global Settings > Shipping & Selling and the pickup location name; each order gets **Send to Shiprocket**, and the tracking number is filled in when Shiprocket returns one.
@@ -132,16 +135,16 @@ Lock Corporate Books behind a subscription. Set it up in **Corporate Book > Glob
 1. Install a social login plugin (for example Nextend Social Login) so readers can sign in with Google or LinkedIn, and paste its shortcode in **Social Login Shortcode**.
 2. Set **Subscription Lock** to True and paste your **Subscribe Page Link**.
 3. In **Subscriber Roles**, list the roles your membership plugin gives paying members, for example `cb_member`. Do not use `subscriber`: WordPress gives it to every new account.
-4. Open each book and click **Update**. The free preview (the first 10% of pages by default) and the thumbnail are made automatically when you pick a PDF or open a book that has none.
+4. Open each book and click **Update** once. The free preview (the first 10% of pages by default) and the thumbnail are made automatically. PDFs of any size work; a PDF saved with security settings (a password, or no printing) has to be exported again without them.
 
 How it works:
 
 * Everyone, signed in or not, sees the thumbnail, cover, title and the free preview. A Preview button sits under each thumbnail.
 * Subscribers read every page. Everyone else reads the free preview, then sees a "Your free preview has ended" panel with Subscribe and Sign in buttons.
-* The free preview starts where the reader opens the book: a link to page 10 (a share link, or `#cbstart-10` at the end of the page address) gives pages 10 onward for the preview percentage. Every page number, thumbnail and contents entry stays in place, but pages outside the window read "Subscribe to read this page", and the panel offers "Read the free preview from page N". The full PDF is never sent; PDFs that cannot be read this way (for example encrypted ones) keep the first-pages preview.
+* The free preview starts where the reader opens the book: a link to page 10 (**Copy link to this page**, or `#cbstart-10` at the end of the page address) gives pages 10 onward for the preview percentage. Every page number, thumbnail and contents entry stays in place, but pages outside the free ones read "Subscribe to read this page". Each reader gets one free preview per book: it is kept in their account, or for 30 days in a cookie (`cb_free`) in a guest's own browser. The full PDF is never sent.
 * Saving a locked book moves its full PDF into a protected folder. Only readers with access can load it.
-* Each book can override the global setting with **Required** or **Free**. Authors and editors always see the full book.
-* Pages with locked books are not cached, so one reader's view is never shown to another.
+* Each book can have its own rule under **Who Can Read It**. Authors and editors always see the full book; use **View as guest** to see it as a reader.
+* Pages with books are never cached (browsers, cache plugins, LiteSpeed and CDNs are told so), and page caches are emptied after an update or a change in Global Settings. If a host keeps an old page anyway, the page notices and loads itself again.
 * Image books: the lock limits the pages shown, but the image files stay public in the Media Library. Use a PDF book for paid content.
 
 ### Accounts and Razorpay payments
@@ -178,6 +181,21 @@ Developers can change who counts as subscribed with the `corporate_book_user_is_
 3. Go to **Corporate Book > Add New**.
 
 == Changelog ==
+
+= 1.2.0 =
+* New: magazines free for the first days after publishing, for every book or per book; they lock by themselves.
+* New: "Who can read it now" in the book list and editor, and "View as guest".
+* New: a longer free preview after sign in (optional).
+* Fixed: books made from large PDFs had no free pages, or could crash the page.
+* Fixed: readers on one network (a CDN, an office, mobile data) shared one free preview.
+* Fixed: a "last free day" was ignored unless a second setting was changed too.
+* Fixed: the Subscribe button on a magazine's own page did nothing for signed-in readers.
+* Fixed: the magazine page and the menu did not fit on phones.
+* Fixed: page links and "Continue reading" open the magazine at the page; bookmarks work in the pop-up reader.
+* Fixed: scheduled, pending and deleted books showed through shortcodes.
+* Fixed: a payment confirmed twice at the same moment counted twice; auto-renew stopped adding days after about 20 payments; a partial refund ended access.
+* Fixed: orders that a coupon makes free could not be placed; coupon and subscription days now follow the site's time zone.
+* Fixed: forms on a page kept by a cache, or in an old tab, failed with "Something went wrong".
 
 = 1.0.0 =
 * First release of Corporate Book.

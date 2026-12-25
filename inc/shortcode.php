@@ -581,7 +581,7 @@ class Corporate_Book_ShortCode {
         . '(function(o){var w=o.cbLock&&o.cbLock.window;if(!w){return;}if(w.fixed){o.openPage=w.start;return;}var m=(location.hash||"").match(/(\\d+)\\/?$/),s=m?Math.min(Math.max(parseInt(m[1],10),1),w.total):1;w.start=s;o.openPage=s;o.source=o.source.replace(/([?&]start=)\\d+/,"$1"+s);})(window.option_' . esc_js( $id ) . ');'
         . ' if(window.CORPORATE_BOOK && window.CORPORATE_BOOK.parseBooks){window.CORPORATE_BOOK.parseBooks();}';
 
-      $html .= '<script class="df-shortcode-script" nowprocket type="application/javascript">' . $code . '</script>';
+      $html .= '<script class="df-shortcode-script" nowprocket data-no-optimize="1" data-no-defer="1" data-cfasync="false" type="application/javascript">' . $code . '</script>';
 
     }
 

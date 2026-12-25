@@ -749,7 +749,7 @@ if ( !class_exists( 'Corporate_Book' ) ) {
 
       //registers a variable that stores the location of plugin
       ?>
-        <script data-cfasync="false">
+        <script data-cfasync="false" data-no-optimize="1" data-no-defer="1">
             window.corporateBookLocation = '<?php echo esc_url(plugins_url( 'assets/', __FILE__ ));?>';
             window.corporateBookWPGlobal = <?php echo json_encode( $data );?>;
             // Hybrid: 3D on computers, 2D on phones.

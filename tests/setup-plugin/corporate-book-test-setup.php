@@ -125,3 +125,21 @@ add_action( 'init', function () {
 		wp_set_object_terms( $book->ID, array( 'Asia', '2019' ), 'corporate_book_category' );
 	}
 }, 99 );
+
+// Makes a book for the access checks: its PDF fixture, saved fields, age in days and status, and a page that embeds it.
+add_action(
+	'wp_ajax_nopriv_cb_test_book',
+	function () {
+		global $wpdb;
+		$fields = json_decode( wp_unslash( $_POST['fields'] ?? '{}' ), true );
+		$title  = sanitize_text_field( wp_unslash( $_POST['title'] ) );
+		$id     = wp_insert_post( array( 'post_type' => 'corporate_book', 'post_status' => 'publish', 'post_title' => $title, 'post_date' => wp_date( 'Y-m-d H:i:s', time() - (int) ( $_POST['age'] ?? 0 ) * DAY_IN_SECONDS ) ) );
+		update_post_meta( $id, '_corporate_book_data', $fields + array( 'source_type' => 'pdf', 'pdf_source' => home_url( '/wp-content/uploads/cb-test/' . sanitize_file_name( $_POST['pdf'] ?? 'forty.pdf' ) ), 'pdf_thumb' => home_url( '/wp-content/uploads/cb-test/cover.png' ) ) );
+		$page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Embeds ' . $title, 'post_content' => '[corporate_book id="' . $id . '"][/corporate_book]' ) );
+		if ( ! empty( $_POST['status'] ) ) {
+			$wpdb->update( $wpdb->posts, array( 'post_status' => sanitize_key( $_POST['status'] ) ), array( 'ID' => $id ) );
+			clean_post_cache( $id );
+		}
+		wp_send_json_success( array( 'id' => $id, 'url' => home_url( '/?post_type=corporate_book&p=' . $id ), 'page' => home_url( '/?page_id=' . $page ) ) );
+	}
+);

@@ -510,7 +510,7 @@ class Corporate_Book_Post_Type {
       . '<div class="cb-ed-tools">' . ( class_exists( 'Corporate_Book_Reader' ) ? Corporate_Book_Reader::save_button( $book_id ) : '' ) . $share . '</div>' . self::edition_access( $book_id )
       . ( $plans_box || $issue ? '<div class="cb-ed-box">' . $plans_box . $or . $issue . '</div>' : '' )
       . '<div class="cb-ed-trust">' . $trust . '</div></div></div>' . $custom
-      . '<script>document.addEventListener("click",function(e){var t=e.target.closest(".cb-ed-tile[data-plan]");if(!t){return;}var box=t.closest(".cb-ed-block");box.querySelectorAll(".cb-ed-tile").forEach(function(x){x.classList.toggle("cb-ed-picked",x===t);});var b=box.querySelector(".cb-ed-subscribe[data-plan]");if(b){b.setAttribute("data-plan",t.getAttribute("data-plan"));}});</script>';
+      . '<script data-no-optimize="1" data-no-defer="1" data-cfasync="false">document.addEventListener("click",function(e){var t=e.target.closest(".cb-ed-tile[data-plan]");if(!t){return;}var box=t.closest(".cb-ed-block");box.querySelectorAll(".cb-ed-tile").forEach(function(x){x.classList.toggle("cb-ed-picked",x===t);});var b=box.querySelector(".cb-ed-subscribe[data-plan]");if(b){b.setAttribute("data-plan",t.getAttribute("data-plan"));}});</script>';
   }
 
   /** One line on what this reader can read here: free until a day, free always, or how many pages are free. */

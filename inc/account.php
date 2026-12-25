@@ -488,8 +488,11 @@ class Corporate_Book_Account {
     }
     $rows = '';
     foreach ( array_reverse( self::orders( $user->ID ), true ) as $order ) {
+      if ( '' === (string) $order['paid'] && $order['time'] < time() - DAY_IN_SECONDS ) {
+        continue; // a checkout that was opened and closed again, not a payment
+      }
       $rows .= '<tr><td>' . esc_html( self::date( (int) $order['time'] ) ) . '</td><td>' . esc_html( $order['plan'] ) . '</td><td>' . esc_html( self::price( $order['amount'] / 100 ) ) . '</td><td>'
-        . esc_html( $order['paid'] ? ( empty( $order['autopay'] ) ? __( 'Paid', '3d-corporate-book' ) : __( 'Paid · auto-renew', '3d-corporate-book' ) ) : __( 'Not paid', '3d-corporate-book' ) ) . '</td></tr>';
+        . esc_html( ! empty( $order['refunded'] ) ? __( 'Refunded', '3d-corporate-book' ) : ( $order['paid'] ? ( empty( $order['autopay'] ) ? __( 'Paid', '3d-corporate-book' ) : __( 'Paid · auto-renew', '3d-corporate-book' ) ) : __( 'Not paid', '3d-corporate-book' ) ) ) . '</td></tr>';
     }
     $orders = '<table class="cb-profile-orders"><thead><tr><th>' . esc_html__( 'Date', '3d-corporate-book' ) . '</th><th>' . esc_html__( 'Plan', '3d-corporate-book' ) . '</th><th>' . esc_html__( 'Amount', '3d-corporate-book' ) . '</th><th>' . esc_html__( 'Status', '3d-corporate-book' ) . '</th></tr></thead><tbody>'
       . ( '' !== $rows ? $rows : '<tr><td colspan="4">' . esc_html__( 'No payments yet.', '3d-corporate-book' ) . '</td></tr>' ) . '</tbody></table>';
@@ -548,6 +551,9 @@ class Corporate_Book_Account {
       'address'      => __( 'Delivery address', '3d-corporate-book' ),
       'payments'     => __( 'Payments', '3d-corporate-book' ),
     );
+    if ( 'true' !== self::config( 'print_enable' ) ) {
+      unset( $items['orders'], $items['address'] );
+    }
     $links = '';
     foreach ( $items as $id => $label ) {
       $links .= '<a href="#cb-sec-' . esc_attr( $id ) . '">' . esc_html( $label ) . '</a>';
