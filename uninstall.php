@@ -27,6 +27,8 @@ foreach ( array( 'corporate_book_subscription_page', 'corporate_book_profile_pag
 delete_option( '_corporate_book_settings' );
 delete_option( 'corporate_book_flush_rules' );
 delete_option( 'corporate_book_db_version' );
+delete_option( 'corporate_book_version' );
+delete_option( 'corporate_book_rzp_plans' );
 wp_clear_scheduled_hook( 'corporate_book_reminders' );
 // Readers keep their accounts as plain subscribers.
 foreach ( get_users( array( 'role' => 'cb_reader', 'fields' => 'ID' ) ) as $reader ) {

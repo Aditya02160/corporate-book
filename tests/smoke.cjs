@@ -931,6 +931,15 @@ PARTS.access = async ({ browser, page, check, saveSettings, reloadUntil, visit, 
   const list = await page.$$eval('td.cb_access', (t) => t.map((x) => x.textContent)).catch(() => []);
   check(list.some((t) => /Free for everyone until/.test(t)) && list.some((t) => /Subscribers only/.test(t)), 'the book list has a "Who can read it now" column');
 
+  // Two magazines from one PDF: protecting the first moves the file, and the second must keep its pages.
+  const twinA = await make('Twin A', { age: '40', pdf: 'twins.pdf' });
+  const twinB = await make('Twin B', { age: '40', pdf: 'twins.pdf' });
+  await page.goto(await editLink('Twin A'));
+  await Promise.all([page.waitForNavigation(), page.evaluate(() => document.querySelector('#publish').click())]);
+  const twin = await read(`${BASE}/?corporate_book_pdf=${twinB.id}&start=1`, (b, x) => x.status === 200 && b.includes('(Page 1)'));
+  const moved = await read(`${BASE}/wp-content/uploads/cb-test/twins.pdf`, (b, x) => x.status === 404);
+  check(moved.res.status === 404 && twin.res.status === 200 && (await fetch(`${BASE}/?corporate_book_pdf=${twinA.id}&start=1`)).status === 200, `two magazines can use one PDF (${moved.res.status} ${twin.res.status})`);
+
   // Unpublished books.
   for (const status of ['pending', 'future', 'trash', 'draft']) {
     const hidden = await make(`Hidden ${status}`, { status });
@@ -996,8 +1005,8 @@ PARTS.access = async ({ browser, page, check, saveSettings, reloadUntil, visit, 
   const old = cached.replace(/"time":"?\d+"?/, `"time":${Math.floor(Date.now() / 1000) - 3600}`).replace(/<script[^>]*src="[^"]*(checkout|gsi)[^"]*"[^>]*><\/script>/g, '');
   await guest.route((u) => u.searchParams.get('p') === String(shut.id) && !u.searchParams.has('cb_fresh'), (route) => { served++; return route.fulfill({ contentType: 'text/html', body: old }); });
   await guest.goto(shut.url);
-  await guest.waitForURL(/cb_fresh=/, { timeout: 20000 }).catch(() => {});
-  check(served === 1 && /cb_fresh=/.test(guest.url()) && /Free preview: 10 of 40 pages/.test(await guest.content()), `a page kept too long by a cache replaces itself (${guest.url().slice(-40)})`);
+  await guest.waitForFunction(() => /Free preview: 10 of 40 pages/.test(document.body.textContent), null, { timeout: 20000 }).catch(() => {});
+  check(served === 1 && !/cb_fresh=/.test(guest.url()) && /Free preview: 10 of 40 pages/.test(await guest.content()), `a page kept too long by a cache replaces itself, without a trace in the address (${served} ${guest.url().slice(-40)})`);
   await guest.unroute(() => true).catch(() => {});
   await guest.context().unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
   await guest.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});

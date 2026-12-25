@@ -31,13 +31,19 @@
     });
   }
 
-  // Loads the page again past any cache (once: the address then says so).
+  // Loads the page again past any cache, for example after signing in. Its address then has ?cb_fresh=..., which is
+  // taken out again below, so readers never copy or bookmark it.
   function reload() {
     var url = new URL(window.location.href);
-    if (url.searchParams.has('cb_fresh')) { return false; }
     url.searchParams.set('cb_fresh', Math.floor(Date.now() / 1000));
     window.location.replace(url.toString());
-    return true;
+  }
+  window.corporateBookReload = reload;
+  var renewed = /[?&]cb_fresh=/.test(window.location.search);
+  if (renewed) {
+    var plain = new URL(window.location.href);
+    plain.searchParams.delete('cb_fresh');
+    window.history.replaceState(window.history.state, '', plain.toString());
   }
 
   // Sends a request with a script's settings. A page kept by a cache, or a tab left open for a day, has an expired
@@ -50,7 +56,10 @@
       if ((text === '-1' || text === '0') && !again) {
         return fresh().then(function (now) {
           // Signed in or out since this page was made: the page itself is out of date.
-          if (now.user !== Number(cfg.user) && reload()) { return new Promise(function () {}); }
+          if (now.user !== Number(cfg.user) && !renewed) {
+            reload();
+            return new Promise(function () {});
+          }
           return send(settings, data, true);
         });
       }
@@ -77,7 +86,7 @@
         var win = lock && lock.window;
         return state && (state.locked !== !!lock || (win && (state.start ? win.start !== state.start : win.fixed && !/[?&]cb_from=/.test(window.location.search))));
       });
-      if (old) { reload(); }
+      if (old && !renewed) { reload(); }
     }).catch(function () { /* offline: keep the page */ });
   }
   check(false);

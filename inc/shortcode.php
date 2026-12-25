@@ -242,7 +242,7 @@ class Corporate_Book_ShortCode {
       return '';
     }
     $text = wp_date( 'Y-m-d' ) === $last
-      ? __( 'Free to read today only', '3d-corporate-book' )
+      ? __( 'Free to read until midnight tonight', '3d-corporate-book' )
       /* translators: %s: date */
       : sprintf( __( 'Free to read until %s', '3d-corporate-book' ), date_i18n( get_option( 'date_format' ), strtotime( $last . ' 12:00:00' ) ) );
     return '<div class="' . esc_attr( $class ) . '">' . esc_html( $text ) . '</div>';

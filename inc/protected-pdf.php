@@ -228,8 +228,49 @@ class Corporate_Book_Protected_PDF {
       // Private attachments are hidden from the public media REST API and attachment pages.
       wp_update_post( array( 'ID' => $attachment, 'post_status' => 'private' ) );
     }
+    $old                = $data['pdf_source'];
     $data['pdf_source'] = $uploads['baseurl'] . '/' . self::DIR . '/' . $name;
     update_post_meta( $post_id, '_corporate_book_data', $data );
+    // Other published books made from the same file would point at nothing now.
+    foreach ( self::published( $post_id ) as $other => $their ) {
+      if ( set_url_scheme( $their['pdf_source'] ) === set_url_scheme( $old ) ) {
+        update_post_meta( $other, '_corporate_book_data', array( 'pdf_source' => $data['pdf_source'] ) + $their );
+      }
+    }
+  }
+
+  /** Data of the published books that have a PDF: book ID => data. */
+  private static function published( $except = 0 ) {
+    $books = array();
+    foreach ( get_posts( array( 'post_type' => 'corporate_book', 'post_status' => 'publish', 'numberposts' => -1, 'fields' => 'ids', 'exclude' => array( $except ) ) ) as $id ) {
+      $data = get_post_meta( $id, '_corporate_book_data', true );
+      if ( is_array( $data ) && ! empty( $data['pdf_source'] ) ) {
+        $books[ $id ] = $data;
+      }
+    }
+    return $books;
+  }
+
+  /** Whether a book's PDF should be in this site's uploads folder but is not there. */
+  public static function is_missing( $book_id ) {
+    $data = get_post_meta( $book_id, '_corporate_book_data', true );
+    return is_array( $data ) && ! empty( $data['pdf_source'] ) && '' === self::local_path( $book_id )
+      && 0 === strpos( set_url_scheme( $data['pdf_source'] ), set_url_scheme( wp_get_upload_dir()['baseurl'] ) . '/' );
+  }
+
+  /**
+   * Once, after the update to 1.2.0: finds the PDFs of published books that lost theirs when another book made from
+   * the same file was protected.
+   */
+  public static function find_moved() {
+    $uploads = wp_get_upload_dir();
+    foreach ( self::published() as $id => $data ) {
+      // Protected files are called <20 random letters>-<original name>.
+      $found = self::is_missing( $id ) ? glob( $uploads['basedir'] . '/' . self::DIR . '/' . str_repeat( '?', 20 ) . '-' . sanitize_file_name( basename( rawurldecode( $data['pdf_source'] ) ) ) ) : array();
+      if ( $found && 1 === count( $found ) ) {
+        update_post_meta( $id, '_corporate_book_data', array( 'pdf_source' => $uploads['baseurl'] . '/' . self::DIR . '/' . basename( $found[0] ) ) + $data );
+      }
+    }
   }
 
   /**

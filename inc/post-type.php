@@ -142,6 +142,7 @@ class Corporate_Book_Post_Type {
       }
       // Free pages were remembered by IP address, so readers on one network got each other's. Everyone starts fresh.
       delete_metadata( 'user', 0, 'cb_window', '', true );
+      add_action( 'wp_loaded', array( 'Corporate_Book_Protected_PDF', 'find_moved' ) );
       update_option( 'corporate_book_db_version', 6 );
     }
     

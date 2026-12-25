@@ -50,7 +50,7 @@
       } else if (data && data.reload) {
         say(box, data.message);
         setTimeout(function () {
-          window.location.reload();
+          window.corporateBookReload();
         }, 2500);
       } else if (data && data.message) {
         control.disabled = false;
@@ -58,7 +58,7 @@
       } else if (data && data.go) {
         window.location.href = data.go;
       } else {
-        window.location.reload();
+        window.corporateBookReload();
       }
     }, function (error) {
       control.disabled = false;
@@ -128,7 +128,7 @@
       callback: function (answer) {
         var box = spots[0].closest('.cb-account');
         post({ action: 'corporate_book_google', credential: answer.credential }).then(function () {
-          window.location.reload();
+          window.corporateBookReload();
         }, function (error) {
           say(box, error.message);
         });

@@ -248,7 +248,7 @@ class Corporate_Book_Meta_boxes {
         <button type="button" class="button" id="corporate_book_create_preview" data-percent="<?php echo esc_attr( $percent ); ?>" data-endpoint="<?php echo esc_url( Corporate_Book_Protected_PDF::url( $post->ID ) ); ?>" data-protected="<?php echo esc_url( wp_get_upload_dir()['baseurl'] . '/' . Corporate_Book_Protected_PDF::DIR . '/' ); ?>"><?php esc_html_e( 'Create preview', '3d-corporate-book' ); ?></button>
         <span id="corporate_book_preview_status"><?php if ( $url ) { echo '<a href="' . esc_url( $url ) . '" target="_blank">' . esc_html__( 'Current preview', '3d-corporate-book' ) . '</a>'; } ?></span>
       </div>
-      <?php if ( $this->base->book_is_locked( $post->ID ) && is_array( $data ) && ! empty( $data['pdf_source'] ) && ! Corporate_Book_Protected_PDF::is_protected( $post->ID ) ) : ?>
+      <?php if ( $this->base->book_is_locked( $post->ID ) && is_array( $data ) && ! empty( $data['pdf_source'] ) && ! Corporate_Book_Protected_PDF::is_protected( $post->ID ) && ! Corporate_Book_Protected_PDF::is_missing( $post->ID ) ) : ?>
         <p class="cb-unprotected notice notice-warning inline"><?php esc_html_e( 'This PDF is not protected: anyone with its link can download it. Use a PDF from your Media Library, then update the book.', '3d-corporate-book' ); ?></p>
       <?php endif; ?>
       <div class="df-desc"><?php echo esc_html( sprintf( /* translators: %d: preview percent */ __( 'Readers without a subscription get the first %d%% of pages. Create the preview again after changing the PDF.', '3d-corporate-book' ), $percent ) ); ?></div>
@@ -275,6 +275,9 @@ class Corporate_Book_Meta_boxes {
       } elseif ( '' !== $path ) {
         $bad = __( 'The free pages cannot be made from this PDF, so readers may see only the lock. It is probably saved with security settings (a password, or no printing or copying). Export it again without security and select the new file.', '3d-corporate-book' );
       }
+    }
+    if ( Corporate_Book_Protected_PDF::is_missing( $post->ID ) ) {
+      $bad = __( 'The PDF of this book is no longer on the site, so nobody can read it. Select the file again.', '3d-corporate-book' );
     }
     echo '<div class="df-box cb-access-now"><div class="df-label"><label>' . esc_html__( 'Right now', '3d-corporate-book' ) . '</label></div><div class="df-option"><strong>' . esc_html( Corporate_Book_Post_Type::access_status( $post->ID ) ) . '</strong>'
       . ( $more ? '<br>' . esc_html( $more ) : '' )

@@ -373,7 +373,7 @@
     b.disabled = true;
     post({ action: 'corporate_book_cancel_order', order: b.getAttribute('data-order') }).then(function (r) {
       b.parentNode.textContent = r.message;
-      setTimeout(function () { window.location.reload(); }, 2500);
+      setTimeout(function () { window.corporateBookReload(); }, 2500);
     }, function (e) {
       b.disabled = false;
       window.alert(e.message || cfg.failed);
@@ -394,7 +394,7 @@
     b.disabled = true;
     post({ action: 'corporate_book_return_order', order: b.getAttribute('data-order'), reason: reason }).then(function (r) {
       b.parentNode.textContent = r.message;
-      setTimeout(function () { window.location.reload(); }, 2500);
+      setTimeout(function () { window.corporateBookReload(); }, 2500);
     }, function (e) {
       b.disabled = false;
       window.alert(e.message || cfg.failed);

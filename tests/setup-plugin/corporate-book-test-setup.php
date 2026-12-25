@@ -134,7 +134,13 @@ add_action(
 		$fields = json_decode( wp_unslash( $_POST['fields'] ?? '{}' ), true );
 		$title  = sanitize_text_field( wp_unslash( $_POST['title'] ) );
 		$id     = wp_insert_post( array( 'post_type' => 'corporate_book', 'post_status' => 'publish', 'post_title' => $title, 'post_date' => wp_date( 'Y-m-d H:i:s', time() - (int) ( $_POST['age'] ?? 0 ) * DAY_IN_SECONDS ) ) );
-		update_post_meta( $id, '_corporate_book_data', $fields + array( 'source_type' => 'pdf', 'pdf_source' => home_url( '/wp-content/uploads/cb-test/' . sanitize_file_name( $_POST['pdf'] ?? 'forty.pdf' ) ), 'pdf_thumb' => home_url( '/wp-content/uploads/cb-test/cover.png' ) ) );
+		// Every book gets its own copy of the PDF, unless the check names one to share: protecting a book moves its file.
+		$pdf = sanitize_file_name( $_POST['pdf'] ?? "book-$id.pdf" );
+		$dir = WP_CONTENT_DIR . '/uploads/cb-test/';
+		if ( ! file_exists( $dir . $pdf ) ) {
+			copy( $dir . 'forty.pdf', $dir . $pdf );
+		}
+		update_post_meta( $id, '_corporate_book_data', $fields + array( 'source_type' => 'pdf', 'pdf_source' => home_url( '/wp-content/uploads/cb-test/' . $pdf ), 'pdf_thumb' => home_url( '/wp-content/uploads/cb-test/cover.png' ) ) );
 		$page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Embeds ' . $title, 'post_content' => '[corporate_book id="' . $id . '"][/corporate_book]' ) );
 		if ( ! empty( $_POST['status'] ) ) {
 			$wpdb->update( $wpdb->posts, array( 'post_status' => sanitize_key( $_POST['status'] ) ), array( 'ID' => $id ) );
