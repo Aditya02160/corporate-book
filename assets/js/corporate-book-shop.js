@@ -30,13 +30,7 @@
   }
 
   function post(data) {
-    var form = new FormData();
-    data._ajax_nonce = cfg.nonce;
-    Object.keys(data).forEach(function (key) {
-      form.append(key, data[key]);
-    });
-    return fetch(cfg.url, { method: 'POST', body: form, credentials: 'same-origin' })
-      .then(function (r) { return r.json(); })
+    return window.corporateBookSend(cfg, data)
       .catch(function () { throw { message: cfg.failed }; })
       .then(function (answer) {
         if (!answer || answer.success !== true) {

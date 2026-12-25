@@ -60,6 +60,39 @@ class AccountTest extends CB_Unit_Test {
     $this->assertSame( $first + 30 * DAY_IN_SECONDS, Corporate_Book_Account::until( 7 ), 'unknown subscriptions are ignored' );
   }
 
+  public function test_one_payment_confirmed_twice_at_the_same_moment_counts_once() {
+    update_user_meta( 7, Corporate_Book_Account::ORDERS, array( 'order_A' => array( 'amount' => 39900, 'days' => 30, 'plan' => 'Monthly', 'time' => time(), 'paid' => '', 'gift' => '' ) ) );
+    add_option( 'cb_settling_pay_1', '1' ); // the other request is at work
+    $this->call( 'settle', 7, 'order_A', 'pay_1' );
+    $this->assertSame( 0, Corporate_Book_Account::until( 7 ) );
+    delete_option( 'cb_settling_pay_1' );
+    $this->call( 'settle', 7, 'order_A', 'pay_1' );
+    $first = Corporate_Book_Account::until( 7 );
+    $this->assertGreaterThan( time(), $first );
+    $this->call( 'settle', 7, 'order_A', 'pay_1' ); // it had read the order before the first one was done
+    $this->assertSame( $first, Corporate_Book_Account::until( 7 ) );
+    $this->assertFalse( get_option( 'cb_settling_pay_1' ), 'nothing left behind' );
+  }
+
+  public function test_auto_renew_still_works_after_years_of_payments() {
+    $one    = array( 'amount' => 39900, 'days' => 30, 'plan' => 'Monthly', 'time' => time(), 'paid' => 'pay_0', 'gift' => '', 'autopay' => 1 );
+    $orders = array( 'sub_OLD' => $one );
+    for ( $i = 1; $i < 230; $i++ ) {
+      $orders[ 'renew_pay_' . $i ] = array( 'paid' => 'pay_' . $i ) + $one;
+    }
+    update_user_meta( 7, 'cb_autopay', array( 'id' => 'sub_OLD', 'status' => 'active', 'plan' => 'Monthly' ) );
+    $this->call( 'save_orders', 7, $orders );
+    $this->assertCount( 201, get_user_meta( 7, Corporate_Book_Account::ORDERS, true ) );
+    Corporate_Book_Account::subscription_event( 'subscription.charged', array( 'id' => 'sub_OLD', 'notes' => array( 'user_id' => '7' ) ), array( 'id' => 'pay_new', 'amount' => 39900 ) );
+    $this->assertGreaterThan( time() + 29 * DAY_IN_SECONDS, Corporate_Book_Account::until( 7 ) );
+  }
+
+  public function test_a_partial_refund_is_not_a_cancellation() {
+    $this->assertTrue( Corporate_Book_Account::refunded_in_full( array( 'refund_status' => 'full' ) ) );
+    $this->assertTrue( Corporate_Book_Account::refunded_in_full( array() ) );
+    $this->assertFalse( Corporate_Book_Account::refunded_in_full( array( 'refund_status' => 'partial' ) ) );
+  }
+
   public function test_admin_free_access_adds_after_current_end() {
     $end = time() + 10 * DAY_IN_SECONDS;
     update_user_meta( 8, Corporate_Book_Account::UNTIL, $end );

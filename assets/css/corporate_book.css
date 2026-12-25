@@ -2954,3 +2954,27 @@ body.admin-bar .cb-site-head{top:32px}
 .cb-ed-trust b{flex-basis:26px;width:26px;height:26px;border-radius:8px}
 .cb-ed-trust svg{width:15px;height:15px}
 @media(max-width:800px){.cb-ed-main{max-width:none}.cb-ed-title{font-size:22px}.cb-ed-subscribe,.cb-ed-box .cb-add-cart{margin-left:0}}
+
+/* Pop-up reader: bookmark, page link and "continue" buttons at the top left; which pages are free, shown for a few seconds */
+.cb-pop-bar{position:absolute;left:12px;top:12px;z-index:30;display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:calc(100% - 90px);margin:0;padding:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.cb-pop-bar .cb-marks{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.cb-pop-bar .cb-share{margin:0}
+.cb-pop-bar .cb-resume{flex-basis:100%;margin:0;box-sizing:border-box;max-width:420px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.cb-pop-bar .cb-share-out{margin:0;width:260px}
+.cb-free-pages{position:absolute;left:50%;top:14px;z-index:25;transform:translateX(-50%);padding:8px 16px;border-radius:999px;background:rgba(19,35,92,.92);color:#fff;font:600 13px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;white-space:nowrap;pointer-events:none;transition:opacity .5s}
+.cb-free-pages.cb-gone{opacity:0}
+.cb-reader-bar .cb-share-out[hidden]{display:none}
+@media(max-width:1000px){.cb-free-pages{top:auto;bottom:64px}}
+@media(max-width:560px){.cb-pop-bar .cb-mark-add,.cb-pop-bar .cb-share,.cb-pop-bar .cb-mark-go{padding:6px 10px;font-size:12px}.cb-pop-bar .cb-share-out{width:180px}}
+.cb-otp-again{grid-column:1/-1;justify-self:start;padding:0;border:0;background:none;color:#1d4ed8;font-size:13px;font-weight:600;text-decoration:underline;cursor:pointer}
+.cb-otp-again[hidden]{display:none}
+.cb-ed-free,.cb-ed-pages{display:inline-block;margin:0 0 14px;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:700}
+.cb-ed-free{background:#e7f6ec;color:#0a7a3d}
+.cb-ed-pages{background:#eef2ff;color:#13235c}
+
+/* The cover was once sticky with top:24px; without sticky that pushed it 24px down, onto the text below on phones. */
+.cb-ed-cover{top:auto}
+/* Phones: one column. Keep this after every other .cb-edition rule: a later two-column rule squeezed the text into a strip. */
+@media(max-width:800px){.cb-edition{grid-template-columns:minmax(0,1fr);gap:24px;padding:20px 16px}.cb-ed-cover{width:100%;max-width:300px;margin:0 auto}}
+@media(max-width:480px){.cb-library .cb-thumb-actions a.cb-preview-button{width:100%;box-sizing:border-box;justify-content:center;padding:0 10px!important}.cb-library .cb-library-item,.cb-library .cb-thumb-card{min-width:0}}
+.cb-ed-block .cb-account-message:empty{display:none}

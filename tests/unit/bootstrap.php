@@ -23,9 +23,13 @@ if ( ! function_exists( 'wp_unslash' ) ) {
 }
 
 define( 'HOUR_IN_SECONDS', 3600 );
+define( 'MINUTE_IN_SECONDS', 60 );
+define( 'COOKIEPATH', '/' );
+define( 'COOKIE_DOMAIN', '' );
 
 function cb_reset_wp() {
-  $GLOBALS['wp'] = array( 'posts' => array(), 'options' => array(), 'post_meta' => array(), 'user_meta' => array(), 'user' => null, 'caps' => array(), 'filters' => array(), 'users' => array(), 'mail' => array() );
+  $GLOBALS['wp'] = array( 'posts' => array(), 'options' => array(), 'post_meta' => array(), 'user_meta' => array(), 'user' => null, 'caps' => array(), 'filters' => array(), 'users' => array(), 'mail' => array(), 'transients' => array() );
+  $_COOKIE       = array();
 }
 cb_reset_wp();
 
@@ -83,6 +87,39 @@ function get_option( $key, $default = false ) {
 function update_option( $key, $value ) {
   $GLOBALS['wp']['options'][ $key ] = $value;
   return true;
+}
+function add_option( $key, $value ) {
+  if ( array_key_exists( $key, $GLOBALS['wp']['options'] ) ) {
+    return false;
+  }
+  $GLOBALS['wp']['options'][ $key ] = $value;
+  return true;
+}
+function delete_option( $key ) {
+  unset( $GLOBALS['wp']['options'][ $key ] );
+  return true;
+}
+function get_transient( $key ) {
+  return isset( $GLOBALS['wp']['transients'][ $key ] ) ? $GLOBALS['wp']['transients'][ $key ] : false;
+}
+function set_transient( $key, $value ) {
+  $GLOBALS['wp']['transients'][ $key ] = $value;
+  return true;
+}
+function wp_cache_delete() {
+  return true;
+}
+function wp_timezone() {
+  return new DateTimeZone( 'UTC' );
+}
+function get_post_time( $format, $gmt = false, $id = null ) {
+  return $GLOBALS['wp']['posts'][ $id ]['date'];
+}
+function is_ssl() {
+  return true;
+}
+function wp_check_invalid_utf8( $t ) {
+  return $t;
 }
 function get_post_meta( $id, $key, $single = false ) {
   return isset( $GLOBALS['wp']['post_meta'][ $id ][ $key ] ) ? $GLOBALS['wp']['post_meta'][ $id ][ $key ] : '';
@@ -215,6 +252,8 @@ abstract class CB_Unit_Test extends PHPUnit\Framework\TestCase {
     Corporate_Book::get_instance()->defaults = array(
       'subscription_enable'          => array( 'std' => 'false', 'choices' => array( 'true' => 'On', 'false' => 'Off' ) ),
       'subscription_preview_percent' => array( 'std' => '10', 'type' => 'number' ),
+      'subscription_preview_member'  => array( 'std' => '', 'type' => 'number' ),
+      'subscription_free_days'       => array( 'std' => 0, 'type' => 'number' ),
       'subscription_roles'           => array( 'std' => '', 'type' => 'text' ),
       'subscription_url'             => array( 'std' => '', 'type' => 'url' ),
       'subscription_currency'        => array( 'std' => 'INR', 'choices' => array( 'INR' => 'INR', 'USD' => 'USD', 'EUR' => 'EUR', 'GBP' => 'GBP', 'AED' => 'AED' ) ),

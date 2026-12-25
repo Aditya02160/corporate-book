@@ -10,15 +10,7 @@
   }
 
   function post(data) {
-    var form = new FormData();
-    data._ajax_nonce = cfg.nonce;
-    Object.keys(data).forEach(function (key) {
-      form.append(key, data[key]);
-    });
-    return fetch(cfg.url, { method: 'POST', body: form, credentials: 'same-origin' })
-      .then(function (response) {
-        return response.json();
-      })
+    return window.corporateBookSend(cfg, data)
       .catch(function () {
         throw new Error(cfg.failed);
       })
@@ -44,14 +36,15 @@
     request().then(function (data) {
       if (data && data.otp) {
         // Sign up step 2: show the code box; the next submit sends the code.
-        var code = box.querySelector('.cb-otp');
-        if (code) {
-          code.hidden = false;
-          code.disabled = false;
-          code.required = true;
-          code.focus();
-          control.textContent = cfg.verify || control.textContent;
-        }
+        var form = control.closest('form');
+        var code = form.querySelector('.cb-otp');
+        code.hidden = false;
+        code.disabled = false;
+        code.required = true;
+        code.value = '';
+        code.focus();
+        form.querySelector('.cb-otp-again').hidden = false;
+        form.querySelector('button[type="submit"]').textContent = cfg.verify;
         control.disabled = false;
         say(box, data.message);
       } else if (data && data.reload) {
@@ -154,6 +147,16 @@
     }
   });
 
+  function values(form) {
+    var data = { action: form.getAttribute('data-action') };
+    Array.prototype.forEach.call(form.elements, function (field) {
+      if (field.name && !field.disabled) {
+        data[field.name] = field.value;
+      }
+    });
+    return data;
+  }
+
   document.addEventListener('submit', function (event) {
     var form = event.target;
     var box = form.closest('.cb-account');
@@ -161,12 +164,7 @@
       return;
     }
     event.preventDefault();
-    var data = { action: form.getAttribute('data-action') };
-    Array.prototype.forEach.call(form.elements, function (field) {
-      if (field.name && !field.disabled) {
-        data[field.name] = field.value;
-      }
-    });
+    var data = values(form);
     run(box, form.querySelector('button[type="submit"]'), function () {
       return post(data);
     });
@@ -183,13 +181,30 @@
       }
       return;
     }
-    var target = event.target.closest('.cb-plan, .cb-show-signup, .cb-show-signin');
-    var box = target && target.closest('.cb-account');
+    var target = event.target.closest('.cb-plan, .cb-show-signup, .cb-show-signin, .cb-otp-again');
+    // The account box, or the prices on a magazine's own page.
+    var box = target && target.closest('.cb-account, .cb-ed-block');
     if (!box) {
       return;
     }
     event.preventDefault();
+    if (target.classList.contains('cb-otp-again')) {
+      run(box, target, function () {
+        var data = values(target.closest('form'));
+        data.otp = ''; // no code typed: the server emails a new one
+        return post(data);
+      });
+      return;
+    }
     if (target.classList.contains('cb-plan')) {
+      var tick = document.querySelector('.cb-gift-check');
+      var friend = document.getElementById('cb-gift-email');
+      if (tick && tick.checked && friend && !friend.value.trim()) {
+        // Ticked as a gift but no address: never charge the reader for days they did not want for themselves.
+        say(box, cfg.gift);
+        friend.focus();
+        return;
+      }
       run(box, target, function () {
         var gift = document.getElementById('cb-gift-email');
         var auto = box.querySelector('.cb-autopay-check') || document.querySelector('.cb-autopay-check');

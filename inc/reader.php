@@ -24,6 +24,8 @@ class Corporate_Book_Reader {
     add_action( 'wp_ajax_corporate_book_track', array( $this, 'ajax_track' ) );
     add_action( 'wp_ajax_corporate_book_share', array( $this, 'ajax_share' ) );
     add_action( 'wp_ajax_nopriv_corporate_book_share', array( $this, 'ajax_share' ) );
+    add_action( 'wp_ajax_corporate_book_fresh', array( $this, 'ajax_fresh' ) );
+    add_action( 'wp_ajax_nopriv_corporate_book_fresh', array( $this, 'ajax_fresh' ) );
     add_action( 'wp_ajax_nopriv_corporate_book_track', array( $this, 'ajax_track' ) );
     add_action( 'update_post_meta', array( $this, 'watch_stock' ), 10, 4 );
     add_action( 'corporate_book_sales_dashboard', array( $this, 'dashboard' ) );
@@ -39,6 +41,7 @@ class Corporate_Book_Reader {
         'url'      => admin_url( 'admin-ajax.php' ),
         'nonce'    => wp_create_nonce( self::NONCE ),
         'user'     => get_current_user_id(),
+        'time'     => time(),
         'resume'   => __( 'Continue from page %d?', '3d-corporate-book' ),
         'yes'      => __( 'Continue', '3d-corporate-book' ),
         'no'       => __( 'Start over', '3d-corporate-book' ),
@@ -168,7 +171,9 @@ class Corporate_Book_Reader {
   public static function remember( $user_id, $book, $page ) {
     $read          = self::history( $user_id );
     $old           = isset( $read[ $book ] ) ? (int) $read[ $book ]['page'] : 0;
-    $read[ $book ] = array( 'page' => max( $old, (int) $page ), 'time' => time() );
+    unset( $read[ $book ] );
+    // Newest first, so a full list drops the book read longest ago.
+    $read = array( $book => array( 'page' => max( $old, (int) $page ), 'time' => time() ) ) + $read;
     update_user_meta( $user_id, self::READ, array_slice( $read, 0, 200, true ) );
   }
 
@@ -183,7 +188,8 @@ class Corporate_Book_Reader {
       }
       $data  = get_post_meta( $book, '_corporate_book_data', true );
       $thumb = is_array( $data ) && ! empty( $data['pdf_thumb'] ) ? $data['pdf_thumb'] : get_the_post_thumbnail_url( $book, 'medium' );
-      $link  = get_permalink( $book );
+      // Opens the magazine at that page.
+      $link  = $info['page'] > 1 ? add_query_arg( 'cb_from', (int) $info['page'], get_permalink( $book ) ) : get_permalink( $book );
       $rows .= '<li class="cb-read-item"><a href="' . esc_url( $link ) . '">' . ( $thumb ? '<img src="' . esc_url( $thumb ) . '" alt="">' : '' ) . '<strong>' . esc_html( get_the_title( $book ) ) . '</strong></a><span>'
         /* translators: 1: page number, 2: date */
         . esc_html( sprintf( __( 'Reached page %1$d · %2$s', '3d-corporate-book' ), max( 1, $info['page'] ), wp_date( get_option( 'date_format' ), $info['time'] ) ) )
@@ -192,12 +198,36 @@ class Corporate_Book_Reader {
     return '<div class="cb-account cb-profile-card cb-profile-wide" id="cb-sec-read"><h3>' . esc_html__( "Books you've read", '3d-corporate-book' ) . '</h3>' . ( $rows ? '<ul class="cb-read-list">' . $rows . '</ul>' : '<p>' . esc_html__( 'Books you open show here, so you can pick up where you left off.', '3d-corporate-book' ) . '</p>' ) . '</div>';
   }
 
+  /**
+   * What an outdated page asks for: who is signed in, which of its books are locked for this reader, and new
+   * security codes. Only sent to pages of this site (the browser keeps other sites from reading it).
+   */
+  public function ajax_fresh() {
+    nocache_headers();
+    Corporate_Book_View_As::same_view();
+    $books = array();
+    // phpcs:ignore WordPress.Security.NonceVerification.Missing -- this is where pages get a new nonce; it changes nothing.
+    foreach ( array_slice( explode( ',', isset( $_POST['books'] ) ? sanitize_text_field( wp_unslash( $_POST['books'] ) ) : '' ), 0, 100 ) as $id ) {
+      $id = absint( $id );
+      if ( $id && 'corporate_book' === get_post_type( $id ) && 'publish' === get_post_status( $id ) ) {
+        $books[ $id ] = array( 'locked' => ! Corporate_Book::get_instance()->user_has_access( $id ), 'start' => Corporate_Book_Window::reader_start( $id ) );
+      }
+    }
+    wp_send_json_success(
+      array(
+        'user'   => get_current_user_id(),
+        'books'  => (object) $books,
+        'nonces' => array(
+          'corporateBookReader'  => wp_create_nonce( self::NONCE ),
+          'corporateBookAccount' => wp_create_nonce( Corporate_Book_Account::NONCE ),
+          'corporateBookShop'    => wp_create_nonce( Corporate_Book_Shop::NONCE ),
+        ),
+      )
+    );
+  }
+
   // ---- Reading statistics --------------------------------------------------------------------
 
-  /**
-   * Counts a reading event: open (a reader opened the book), page (a reader reached this page for the
-   * first time in this visit) or locked (a reader reached the end of the free preview). Anonymous.
-   */
   /**
    * Preview link from a page, for the book's editors: whoever opens it gets the free preview from that page.
    */
@@ -214,6 +244,10 @@ class Corporate_Book_Reader {
     wp_send_json_success( array( 'url' => Corporate_Book_Window::share_url( $book, $page, $url ) ) );
   }
 
+  /**
+   * Counts a reading event: open (a reader opened the book), page (a reader reached this page for the
+   * first time in this visit) or locked (a reader reached the end of the free preview). Anonymous.
+   */
   public function ajax_track() {
     // phpcs:disable WordPress.Security.NonceVerification.Missing -- anonymous counter; nothing private is read or changed.
     $book  = isset( $_POST['book'] ) ? absint( $_POST['book'] ) : 0;

@@ -256,14 +256,45 @@ class Corporate_Book_Meta_boxes {
     <?php
   }
 
+  /**
+   * "Right now" line under the access choice: what readers get, whether the free pages can be cut from this PDF,
+   * and a link to look at the book as a guest.
+   *
+   * @param WP_Post $post Book.
+   */
+  private function access_line( $post ) {
+    $data = get_post_meta( $post->ID, '_corporate_book_data', true );
+    $path = Corporate_Book_Protected_PDF::local_path( $post->ID );
+    $bad  = '';
+    $more = '';
+    if ( is_array( $data ) && ! empty( $data['pdf_source'] ) && ( empty( $data['source_type'] ) || 'pdf' === $data['source_type'] ) && $this->base->book_is_locked( $post->ID, true ) ) {
+      $total = '' === $path ? 0 : Corporate_Book_Window::count_pages( $path );
+      if ( $total ) {
+        /* translators: 1: free pages, 2: all pages */
+        $more = sprintf( _n( 'Free preview while it is locked: %1$d of %2$d page.', 'Free preview while it is locked: %1$d of %2$d pages.', $total, '3d-corporate-book' ), $this->base->preview_pages( $total, false ), $total );
+      } elseif ( '' !== $path ) {
+        $bad = __( 'The free pages cannot be made from this PDF, so readers may see only the lock. It is probably saved with security settings (a password, or no printing or copying). Export it again without security and select the new file.', '3d-corporate-book' );
+      }
+    }
+    echo '<div class="df-box cb-access-now"><div class="df-label"><label>' . esc_html__( 'Right now', '3d-corporate-book' ) . '</label></div><div class="df-option"><strong>' . esc_html( Corporate_Book_Post_Type::access_status( $post->ID ) ) . '</strong>'
+      . ( $more ? '<br>' . esc_html( $more ) : '' )
+      . ( 'publish' === $post->post_status ? ' <a href="' . esc_url( Corporate_Book_View_As::url( 'guest', get_permalink( $post ) ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'See it as a guest', '3d-corporate-book' ) . '</a>' : '' )
+      . '</div><div class="df-desc">' . esc_html__( 'Updates when you save the book.', '3d-corporate-book' ) . '</div></div>'
+      . ( $bad ? '<p class="cb-no-preview notice notice-error inline">' . esc_html( $bad ) . '</p>' : '' );
+  }
+
   public function source_tab( $post ) {
 
     $this->create_normal_setting( 'source_type', $post );
     $this->create_normal_setting( 'pdf_source', $post );
     $this->create_normal_setting( 'pdf_thumb', $post );
     $this->preview_field( $post );
-    $this->create_normal_setting( 'subscription', $post );
+    // A last free day saved before this choice existed already opens the book: show it as that choice.
+    $mode = $this->base->access_mode( $post->ID );
+    $this->base->create_setting( 'subscription', null, 'default' === $mode && '' !== (string) $this->get_config( 'free_until', $post ) ? 'until' : $mode );
+    $this->create_normal_setting( 'free_days', $post );
     $this->create_normal_setting( 'free_until', $post );
+    $this->access_line( $post );
     if ( 'publish' === $post->post_status ) {
       // Preview link from any page: whoever opens it gets the free preview starting at that page.
       echo '<p class="cb-share-tool"><label>' . esc_html__( 'Preview link from page', '3d-corporate-book' ) . ' <input type="number" min="1" value="1" style="width:80px" id="cb-share-page"></label> '
@@ -602,9 +633,12 @@ class Corporate_Book_Meta_boxes {
     $sanitized_data['pdf_source'] = isset($_POST['_corporate_book']['pdf_source']) ? esc_url_raw( wp_unslash($_POST['_corporate_book']['pdf_source']) ) : null;
     $sanitized_data['pdf_thumb'] = isset($_POST['_corporate_book']['pdf_thumb']) ? esc_url_raw( wp_unslash($_POST['_corporate_book']['pdf_thumb']) ) : null;
     $subscription = isset( $_POST['_corporate_book']['subscription'] ) ? sanitize_key( wp_unslash( $_POST['_corporate_book']['subscription'] ) ) : 'default';
-    $sanitized_data['subscription'] = in_array( $subscription, array( 'default', 'required', 'free', 'until' ), true ) ? $subscription : 'default';
-    $free_until                     = isset( $_POST['_corporate_book']['free_until'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['_corporate_book']['free_until'] ) ) ) : '';
-    $sanitized_data['free_until']   = preg_match( '/^\d{4}-\d{2}-\d{2}$/', $free_until ) ? $free_until : '';
+    $sanitized_data['subscription'] = in_array( $subscription, array( 'default', 'days', 'until', 'required', 'free' ), true ) ? $subscription : 'default';
+    // The day and the number of days belong to their own choice; kept from another choice they would open the book by surprise.
+    $free_until                   = isset( $_POST['_corporate_book']['free_until'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['_corporate_book']['free_until'] ) ) ) : '';
+    $sanitized_data['free_until'] = 'until' === $sanitized_data['subscription'] && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $free_until ) ? $free_until : '';
+    $free_days                    = isset( $_POST['_corporate_book']['free_days'] ) ? absint( wp_unslash( $_POST['_corporate_book']['free_days'] ) ) : 0;
+    $sanitized_data['free_days']  = 'days' === $sanitized_data['subscription'] ? (string) min( 365, $free_days ? $free_days : 7 ) : '';
     $sanitized_data['preview_pdf'] = isset( $_POST['_corporate_book']['preview_pdf'] ) ? absint( wp_unslash( $_POST['_corporate_book']['preview_pdf'] ) ) : 0;
     // Print copy: On/Off, money as a plain non-negative number, stock as a whole number or empty (print on demand).
     $print = isset( $_POST['_corporate_book'] ) && is_array( $_POST['_corporate_book'] ) ? wp_unslash( $_POST['_corporate_book'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each value is cleaned below.

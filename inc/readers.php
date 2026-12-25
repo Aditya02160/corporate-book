@@ -144,7 +144,7 @@ class Corporate_Book_Readers {
   }
 
   private static function date( $time ) {
-    return $time ? date_i18n( get_option( 'date_format' ), $time ) : '—';
+    return $time ? wp_date( get_option( 'date_format' ), $time ) : '—';
   }
 
   public function page() {
@@ -216,7 +216,7 @@ class Corporate_Book_Readers {
       . '<div class="cbr-bar"><nav class="cbr-tabs">' . $tab( 'all', __( 'All', '3d-corporate-book' ), $total ) . $tab( 'active', __( 'Active', '3d-corporate-book' ), $active ) . $tab( 'expired', __( 'Expired', '3d-corporate-book' ), $expired ) . $tab( 'free', __( 'Never subscribed', '3d-corporate-book' ), max( 0, $total - $active - $expired ) ) . '</nav>'
       . '<form method="get"><input type="hidden" name="post_type" value="corporate_book"/><input type="hidden" name="page" value="corporate_book-readers"/><input type="hidden" name="cb_status" value="' . esc_attr( $status ) . '"/><input type="search" name="s" value="' . esc_attr( $search ) . '" placeholder="' . esc_attr__( 'Search name or email', '3d-corporate-book' ) . '"/> <button class="button">' . esc_html__( 'Search', '3d-corporate-book' ) . '</button></form></div>'
       . '<div class="cbr-table"><table class="widefat"><thead><tr><th>' . esc_html__( 'Reader', '3d-corporate-book' ) . '</th><th>' . esc_html__( 'Company / city', '3d-corporate-book' ) . '</th><th>' . esc_html__( 'Subscription', '3d-corporate-book' ) . '</th><th>' . esc_html__( 'Subscriptions paid', '3d-corporate-book' ) . '</th><th>' . esc_html__( 'Print orders', '3d-corporate-book' ) . '</th><th>' . esc_html__( 'Books read', '3d-corporate-book' ) . '</th><th>' . esc_html__( 'Saved', '3d-corporate-book' ) . '</th><th>' . esc_html__( 'Joined', '3d-corporate-book' ) . '</th><th>' . esc_html__( 'Last sign-in', '3d-corporate-book' ) . '</th><th></th></tr></thead><tbody>'
-      . ( $rows ? $rows : '<tr><td colspan="9" class="cbr-empty">' . esc_html__( 'No readers match.', '3d-corporate-book' ) . '</td></tr>' ) . '</tbody></table></div>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped while building.
+      . ( $rows ? $rows : '<tr><td colspan="10" class="cbr-empty">' . esc_html__( 'No readers match.', '3d-corporate-book' ) . '</td></tr>' ) . '</tbody></table></div>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped while building.
       . ( $nav ? '<div class="tablenav"><div class="tablenav-pages">' . $nav . '</div></div>' : '' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- paginate_links escapes.
   }
 

@@ -1,6 +1,7 @@
 /**
  * Corporate Book reader extras: "Continue from page N", bookmarks (both kept in this browser),
- * Save for later, Email me when back in stock, and anonymous reading counts.
+ * Save for later, Email me when back in stock, and anonymous reading counts, for books on a page and in
+ * the pop-up. Also the one request function the plugin's scripts share, and the check for outdated pages.
  */
 (function () {
   'use strict';
@@ -17,12 +18,70 @@
     }
   };
 
-  function post(data) {
+  // This page's security codes and who is signed in, asked from the server again.
+  function fresh(books) {
     var form = new FormData();
-    data._ajax_nonce = cfg.nonce;
-    Object.keys(data).forEach(function (k) { form.append(k, data[k]); });
-    return fetch(cfg.url, { method: 'POST', body: form, credentials: 'same-origin' }).then(function (r) { return r.json(); });
+    form.append('action', 'corporate_book_fresh');
+    form.append('books', books || '');
+    return fetch(cfg.url, { method: 'POST', body: form, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (r) {
+      Object.keys(r.data.nonces).forEach(function (name) {
+        if (window[name]) { window[name].nonce = r.data.nonces[name]; }
+      });
+      return r.data;
+    });
   }
+
+  // Loads the page again past any cache (once: the address then says so).
+  function reload() {
+    var url = new URL(window.location.href);
+    if (url.searchParams.has('cb_fresh')) { return false; }
+    url.searchParams.set('cb_fresh', Math.floor(Date.now() / 1000));
+    window.location.replace(url.toString());
+    return true;
+  }
+
+  // Sends a request with a script's settings. A page kept by a cache, or a tab left open for a day, has an expired
+  // security code: get a new one and send it once more.
+  function send(settings, data, again) {
+    var form = new FormData();
+    data._ajax_nonce = settings.nonce;
+    Object.keys(data).forEach(function (k) { form.append(k, data[k]); });
+    return fetch(settings.url, { method: 'POST', body: form, credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (text) {
+      if ((text === '-1' || text === '0') && !again) {
+        return fresh().then(function (now) {
+          // Signed in or out since this page was made: the page itself is out of date.
+          if (now.user !== Number(cfg.user) && reload()) { return new Promise(function () {}); }
+          return send(settings, data, true);
+        });
+      }
+      return JSON.parse(text);
+    });
+  }
+  window.corporateBookSend = send;
+
+  function post(data) {
+    return send(cfg, data);
+  }
+
+  // Pages with books are not to be cached, but some hosts do it anyway, and the Back button brings old pages back.
+  // When this page is older than five minutes, check that it still shows this reader's state.
+  function check(always) {
+    var books = Object.keys(window).filter(function (k) { return /^option_df_\d+$/.test(k); });
+    if ((!always && Math.abs(Date.now() / 1000 - cfg.time) < 300) || (!books.length && !document.querySelector('.cb-account, .cb-cart, .cb-edition, .cb-dash'))) {
+      return;
+    }
+    fresh(books.map(function (k) { return k.slice(10); }).join(',')).then(function (now) {
+      var old = now.user !== Number(cfg.user) || books.some(function (k) {
+        var state = now.books[k.slice(10)];
+        var lock = window[k].cbLock;
+        var win = lock && lock.window;
+        return state && (state.locked !== !!lock || (win && (state.start ? win.start !== state.start : win.fixed && !/[?&]cb_from=/.test(window.location.search))));
+      });
+      if (old) { reload(); }
+    }).catch(function () { /* offline: keep the page */ });
+  }
+  check(false);
+  window.addEventListener('pageshow', function (event) { if (event.persisted) { check(true); } });
 
   // Counts each event once per visit (per browser tab session).
   function track(book, event, page) {
@@ -41,24 +100,37 @@
     return e;
   }
 
-  function setupBook(node, app) {
-    // The viewer's element id is "df_" plus the book's post ID.
-    var book = parseInt(String(node.id).replace(/\D+/g, ''), 10);
+  // The viewer's element id is "df_" plus the book's post ID ("df_12", "df_12_cover"); 0 for a book without a post.
+  function bookId(id) {
+    var m = String(id).match(/^df_(\d+)/);
+    return m ? parseInt(m[1], 10) : 0;
+  }
+
+  function setupBook(node, app, id, popup) {
+    var book = bookId(id);
     if (!book) {
       return;
     }
     var lastKey = 'cbLast:' + book;
     var marksKey = 'cbMarks:' + book;
-    var bar = el('div', 'cb-reader-bar');
-    node.parentNode.insertBefore(bar, node.nextSibling);
+    var bar = el('div', 'cb-reader-bar' + (popup ? ' cb-pop-bar' : ''));
+    if (popup) {
+      node.appendChild(bar);
+      // Presses on the bar must not flip or drag the book under it.
+      ['mousedown', 'touchstart', 'pointerdown', 'wheel', 'keydown'].forEach(function (name) {
+        bar.addEventListener(name, function (event) { event.stopPropagation(); }, { passive: true });
+      });
+    } else {
+      node.parentNode.insertBefore(bar, node.nextSibling);
+    }
 
     // Resume reading.
     var last = store.get(lastKey, 0);
-    var opt = window['option_' + node.id] || {};
+    var opt = app.options || {};
     var win = opt.cbLock && opt.cbLock.window;
     // Readers on a free preview are only offered pages inside it.
     var free = !opt.cbLock || (win && last >= win.start && last < win.start + win.count);
-    if (free && last > 2 && app.currentPageNumber <= 3 && !/#/.test(window.location.hash)) {
+    if (free && last > 2 && app.currentPageNumber <= 3 && !/#/.test(window.location.hash) && !/[?&]cb_from=/.test(window.location.search)) {
       var ask = el('div', 'cb-resume');
       ask.appendChild(el('span', '', cfg.resume.replace('%d', last)));
       var yes = el('button', 'cb-resume-yes', cfg.yes);
@@ -129,7 +201,11 @@
     // Remember the page and count how far readers get.
     track(book, 'open', 0);
     var furthest = 0;
-    setInterval(function () {
+    var watch = setInterval(function () {
+      if (popup && (app.closeRequested || !document.contains(node))) {
+        clearInterval(watch);
+        return;
+      }
       var lock = node.querySelector('.cb-lock');
       if (lock && lock.offsetParent) {
         // Pages behind the "preview ended" panel are not read: not saved, counted or added to history.
@@ -155,21 +231,50 @@
         var app = window.jQuery(this).data('df-app');
         if (app && app.viewer && app.pageCount && !this.cbReader) {
           this.cbReader = true;
-          setupBook(this, app);
+          setupBook(this, app, this.id, false);
         }
       });
     }
     if (++tries > 120) { clearInterval(timer); }
   }, 500);
 
-  // Books opened from a cover card read in a pop-up; count those opens too.
+  // Books opened from a cover card, button or link read in a pop-up: it gets the same extras once it has loaded.
+  function watchPopup() {
+    var looked = 0;
+    var wait = setInterval(function () {
+      var box = window.CORPORATE_BOOK && window.CORPORATE_BOOK.activeLightBox;
+      var app = box && box.app;
+      if (app && app.viewer && app.pageCount && app.container && !app.cbReader) {
+        app.cbReader = true;
+        setupBook(app.container[0], app, app.options.id, true);
+        clearInterval(wait);
+      } else if (++looked > 240) {
+        clearInterval(wait);
+      }
+    }, 250);
+  }
   document.addEventListener('click', function (event) {
-    var card = event.target.closest('.cb-cover[id], .cb-preview-button[id]');
-    var book = card ? parseInt(String(card.id).replace(/^df_(\d+).*$/, '$1'), 10) : 0;
+    var card = event.target.closest('._df_button[id], ._df_thumb[id], .df-element[data-df-lightbox][id]');
+    var book = card ? bookId(card.id) : 0;
     if (book) {
       track(book, 'open', 0);
+      watchPopup();
     }
-  });
+  }, true);
+
+  // A page link (?cb_from=12) to a magazine's own page opens the magazine at that page right away.
+  if (/[?&]cb_from=\d/.test(window.location.search)) {
+    var ready = 0;
+    var opener = setInterval(function () {
+      var cover = document.querySelector('.cb-ed-cover .df-element[data-df-lightbox]');
+      if (cover) {
+        clearInterval(opener);
+        cover.click();
+      } else if (++ready > 80) {
+        clearInterval(opener);
+      }
+    }, 250);
+  }
 
   // Save for later and back-in-stock buttons.
   document.addEventListener('click', function (event) {

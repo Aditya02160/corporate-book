@@ -79,27 +79,24 @@ class Corporate_Book_Post_Type {
     register_post_type( 'corporate_book', $args );
     // Once, on update: sites that saved settings before kept the old defaults that load the viewer on
     // every page and start with sound on.
-    if ( (int) get_option( 'corporate_book_db_version' ) < 2 ) {
+    $was = (int) get_option( 'corporate_book_db_version' );
+    if ( $was < 2 ) {
       $settings = get_option( '_corporate_book_settings', array() );
       if ( is_array( $settings ) && $settings ) {
         $settings['selectiveScriptLoading'] = 'true';
         $settings['auto_sound']             = 'false';
         update_option( '_corporate_book_settings', $settings );
       }
-      update_option( 'corporate_book_db_version', 2 );
-      update_option( 'corporate_book_flush_rules', 1 ); // book URLs are on by default now
     }
-    if ( (int) get_option( 'corporate_book_db_version' ) < 3 ) {
+    if ( $was < 3 ) {
       $settings = get_option( '_corporate_book_settings', array() );
       if ( is_array( $settings ) && $settings ) {
         $settings['realistic']  = 'false';
         $settings['desk_scene'] = 'false';
         update_option( '_corporate_book_settings', $settings );
       }
-      update_option( 'corporate_book_db_version', 3 );
     }
-    if ( (int) get_option( 'corporate_book_db_version' ) < 5 ) {
-      update_option( 'corporate_book_db_version', 5 );
+    if ( $was < 5 ) {
       update_option( 'corporate_book_flush_rules', 1 ); // new address: /business-magazine/
     }
     if ( get_option( 'corporate_book_flush_rules' ) ) {
@@ -129,9 +126,13 @@ class Corporate_Book_Post_Type {
         'show_in_nav_menus'  => true,
 	    'rewrite'            => array( 'slug' => 'book-category' ),
     ) );
-    // Once: Region and Year groups become Categories (India, Asia, 2026...).
-    if ( (int) get_option( 'corporate_book_db_version' ) < 4 ) {
+    if ( $was < 6 ) {
+      // Once: Region and Year groups become Categories (India, Asia, 2026...). Sites that skipped the release with
+      // this step get it now, for books that have no category yet.
       foreach ( get_posts( array( 'post_type' => 'corporate_book', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ) ) as $book ) {
+        if ( $was >= 4 && has_term( '', 'corporate_book_category', $book ) ) {
+          continue;
+        }
         foreach ( array( 'corporate_book_region', 'corporate_book_year' ) as $old ) {
           $names = wp_get_object_terms( $book, $old, array( 'fields' => 'names' ) );
           if ( ! is_wp_error( $names ) && $names ) {
@@ -139,7 +140,9 @@ class Corporate_Book_Post_Type {
           }
         }
       }
-      update_option( 'corporate_book_db_version', 4 );
+      // Free pages were remembered by IP address, so readers on one network got each other's. Everyone starts fresh.
+      delete_metadata( 'user', 0, 'cb_window', '', true );
+      update_option( 'corporate_book_db_version', 6 );
     }
     
     if ( is_admin() ){
@@ -248,6 +251,7 @@ class Corporate_Book_Post_Type {
    */
   public function corporate_book_columns( $columns ) {
     
+    $columns['cb_access'] = __( 'Who can read it now', '3d-corporate-book' );
     $columns['shortcode'] = __( 'Shortcode', '3d-corporate-book' );
     $columns['modified'] = __( 'Last Modified', '3d-corporate-book' );
     
@@ -289,7 +293,51 @@ class Corporate_Book_Post_Type {
       case 'modified' :
         the_modified_date();
         break;
+      
+      case 'cb_access':
+        echo esc_html( self::access_status( $post_id ) );
+        break;
     }
+  }
+  
+  /**
+   * What readers get right now, in one or two plain sentences, for the book list and the book editor.
+   *
+   * @param int $book_id Book post ID.
+   *
+   * @return string
+   */
+  public static function access_status( $book_id ) {
+    $base = Corporate_Book::get_instance();
+    $mode = $base->access_mode( $book_id );
+    $day  = function ( $date, $plus = 0 ) {
+      return date_i18n( get_option( 'date_format' ), strtotime( $date . ' 12:00:00' ) + $plus * DAY_IN_SECONDS );
+    };
+    if ( 'publish' !== get_post_status( $book_id ) ) {
+      return 'days' === $mode || ( 'default' === $mode && (int) $base->get_config( 'subscription_free_days' ) > 0 )
+        ? __( 'Not published yet. The free days start when you publish it.', '3d-corporate-book' )
+        : __( 'Not published: readers cannot see it yet.', '3d-corporate-book' );
+    }
+    if ( 'free' === $mode ) {
+      return __( 'Free for everyone, always.', '3d-corporate-book' );
+    }
+    if ( ! $base->book_is_locked( $book_id, true ) ) {
+      return __( 'Free for everyone: the Subscription Lock is off in Global Settings.', '3d-corporate-book' );
+    }
+    $last = $base->free_until( $book_id );
+    if ( '' !== $last ) {
+      /* translators: 1: last free day, 2: day it locks */
+      return sprintf( __( 'Free for everyone until %1$s. It locks by itself on %2$s.', '3d-corporate-book' ), $day( $last ), $day( $last, 1 ) );
+    }
+    $text  = sprintf( /* translators: %d: percent */ __( 'Subscribers only. Everyone else reads %d%% of the pages free.', '3d-corporate-book' ), (int) $base->get_config( 'subscription_preview_percent' ) );
+    $ended = $base->free_until( $book_id, true );
+    if ( '' !== $ended && 'required' !== $mode ) {
+      /* translators: %s: date */
+      $text .= ' ' . sprintf( __( 'Its free days ended on %s.', '3d-corporate-book' ), $day( $ended ) );
+    } elseif ( 'until' === $mode ) {
+      $text .= ' ' . __( 'Choose its last free day to open it.', '3d-corporate-book' );
+    }
+    return $text;
   }
   
   /**
@@ -412,15 +460,22 @@ class Corporate_Book_Post_Type {
     $buy_plan = '';
     if ( $tiles ) {
       if ( is_user_logged_in() && Corporate_Book_Account::razorpay_ready() ) {
-        Corporate_Book_Account::box( false ); // loads the payment script; its HTML is not needed here
+        Corporate_Book_Account::box( false ); // finds a payment that was not confirmed yet and loads the payment script; its HTML is not needed here
         $buy_plan = '<button type="button" class="cb-plan cb-ed-subscribe" data-plan="0">' . esc_html__( 'Subscribe', '3d-corporate-book' ) . '</button>' . Corporate_Book_Account::autopay_tick();
       } elseif ( $sub_url ) {
         $buy_plan = '<a class="cb-ed-subscribe" href="' . esc_url( $sub_url ) . '">' . esc_html__( 'Subscribe', '3d-corporate-book' ) . '</a>';
       }
     }
-    $plans_box = $tiles ? '<div class="cb-ed-block"><h2>' . esc_html( sprintf( /* translators: %s: site name */ __( 'Go Unlimited with %s', '3d-corporate-book' ), $site ) ) . '</h2>'
+    $active    = is_user_logged_in() && Corporate_Book_Account::is_active( get_current_user_id() );
+    $plans_box = $tiles && ! $active ? '<div class="cb-ed-block"><h2>' . esc_html( sprintf( /* translators: %s: site name */ __( 'Go Unlimited with %s', '3d-corporate-book' ), $site ) ) . '</h2>'
       . '<p class="cb-ed-lead">' . esc_html( sprintf( /* translators: %s: book title */ __( 'Read %s along with every other edition with just one subscription.', '3d-corporate-book' ), $title ) ) . ( $sub_url ? ' <a href="' . esc_url( get_post_type_archive_link( 'corporate_book' ) ) . '">' . esc_html__( 'View catalog', '3d-corporate-book' ) . '</a>' : '' ) . '</p>'
-      . '<div class="cb-ed-row"><div class="cb-ed-tiles">' . $tiles . '</div>' . $buy_plan . '</div></div>' : '';
+      . '<div class="cb-ed-row"><div class="cb-ed-tiles">' . $tiles . '</div>' . $buy_plan . '</div><p class="cb-account-message" role="alert"></p></div>' : '';
+    if ( $active ) {
+      $plans_box = '<div class="cb-ed-block cb-ed-member"><h2>' . esc_html__( 'You are subscribed', '3d-corporate-book' ) . '</h2><p class="cb-ed-lead">'
+        /* translators: %s: date */
+        . esc_html( sprintf( __( 'Every edition is open to you until %s.', '3d-corporate-book' ), wp_date( get_option( 'date_format' ), Corporate_Book_Account::until( get_current_user_id() ) ) ) )
+        . ' <a href="' . esc_url( Corporate_Book_Account::profile_url() ) . '">' . esc_html__( 'My account', '3d-corporate-book' ) . '</a></p></div>';
+    }
 
     // This issue in print.
     $issue = '';
@@ -450,12 +505,25 @@ class Corporate_Book_Post_Type {
       . 'if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(u).then(done,copy);}else{copy();}});</script>';
     $custom = isset( $data['custom_html'] ) && '' !== trim( $data['custom_html'] ) ? '<section class="cb-ed-custom">' . do_shortcode( $data['custom_html'] ) . '</section>' : '';
 
-    return '<div class="cb-edition"><div class="cb-ed-cover">' . ( '' !== Corporate_Book::get_instance()->free_until( (int) $book_id ) ? '<span class="cb-free-tag">' . esc_html__( 'Free', '3d-corporate-book' ) . '</span>' : '' ) . do_shortcode( '[corporate_book id="' . (int) $book_id . '" type="thumb"][/corporate_book]' ) . '</div>'
+    return '<div class="cb-edition"><div class="cb-ed-cover">' . ( Corporate_Book::get_instance()->is_free( (int) $book_id ) ? '<span class="cb-free-tag">' . esc_html__( 'Free', '3d-corporate-book' ) . '</span>' : '' ) . do_shortcode( '[corporate_book id="' . (int) $book_id . '" type="thumb"][/corporate_book]' ) . '</div>'
       . '<div class="cb-ed-main">' . self::edition_tags( $book_id ) . '<h1 class="cb-ed-title">' . esc_html( $title ) . '</h1>'
-      . '<div class="cb-ed-tools">' . ( class_exists( 'Corporate_Book_Reader' ) ? Corporate_Book_Reader::save_button( $book_id ) : '' ) . $share . '</div>'
+      . '<div class="cb-ed-tools">' . ( class_exists( 'Corporate_Book_Reader' ) ? Corporate_Book_Reader::save_button( $book_id ) : '' ) . $share . '</div>' . self::edition_access( $book_id )
       . ( $plans_box || $issue ? '<div class="cb-ed-box">' . $plans_box . $or . $issue . '</div>' : '' )
       . '<div class="cb-ed-trust">' . $trust . '</div></div></div>' . $custom
       . '<script>document.addEventListener("click",function(e){var t=e.target.closest(".cb-ed-tile[data-plan]");if(!t){return;}var box=t.closest(".cb-ed-block");box.querySelectorAll(".cb-ed-tile").forEach(function(x){x.classList.toggle("cb-ed-picked",x===t);});var b=box.querySelector(".cb-ed-subscribe[data-plan]");if(b){b.setAttribute("data-plan",t.getAttribute("data-plan"));}});</script>';
+  }
+
+  /** One line on what this reader can read here: free until a day, free always, or how many pages are free. */
+  private static function edition_access( $book_id ) {
+    $base = Corporate_Book::get_instance();
+    if ( $base->is_free( $book_id ) ) {
+      $note = Corporate_Book_ShortCode::get_instance()->free_note( $book_id, 'cb-ed-free' );
+      return '' !== $note ? $note : '<div class="cb-ed-free">' . esc_html__( 'Free to read in full', '3d-corporate-book' ) . '</div>';
+    }
+    $path  = $base->user_has_access( $book_id ) ? '' : Corporate_Book_Protected_PDF::local_path( $book_id );
+    $total = '' === $path ? 0 : Corporate_Book_Window::count_pages( $path );
+    /* translators: 1: free pages, 2: all pages */
+    return $total ? '<div class="cb-ed-pages">' . esc_html( sprintf( __( 'Free preview: %1$d of %2$d pages', '3d-corporate-book' ), $base->preview_pages( $total ), $total ) ) . '</div>' : '';
   }
 
   /** Category chips above an edition's title. */

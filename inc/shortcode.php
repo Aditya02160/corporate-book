@@ -53,6 +53,7 @@ class Corporate_Book_ShortCode {
    *
    */
   public function shortcode( $attr, $content = '' ) {
+    Corporate_Book::no_cache(); // what a book shows depends on the reader and the day
 
     if ( $this->base->selective_script_loading == true ) {
       //enqueue script
@@ -164,6 +165,7 @@ class Corporate_Book_ShortCode {
    * @return string HTML.
    */
   public function library() {
+    Corporate_Book::no_cache();
     wp_enqueue_script( 'corporate-book-script' );
     wp_enqueue_script( 'corporate-book-extras' );
     wp_enqueue_style( 'corporate-book-style' );
@@ -190,7 +192,7 @@ class Corporate_Book_ShortCode {
           $groups['cat'][ $t->slug ] = $t->name;
         }
       }
-      $years[ $year_name ][] = '<div class="cb-library-item" data-filters="' . esc_attr( implode( ' ', $filters ) ) . '">' . $this->book( array( 'id' => $book->ID, 'type' => 'thumb', 'link' => 'page' ) ) . '</div>';
+      $years[ $year_name ][] = '<div class="cb-library-item" data-filters="' . esc_attr( implode( ' ', $filters ) ) . '">' . $this->page_card( $book->ID ) . '</div>';
     }
     krsort( $years );
     $button = function ( $filter, $label, $active = false ) {
@@ -218,16 +220,37 @@ class Corporate_Book_ShortCode {
       . '</div><div class="cb-library-main">' . $note . $main . '</div></div>';
   }
 
+  /**
+   * All Magazines card: the cover and button lead to the magazine's own page, which has the reader and the prices.
+   * Needs nothing about the reader or the PDF, so a page with many magazines stays fast.
+   */
+  private function page_card( $post_id ) {
+    $data  = get_post_meta( $post_id, '_corporate_book_data', true );
+    $image = is_array( $data ) && ! empty( $data['pdf_thumb'] ) ? $data['pdf_thumb'] : ( is_array( $data ) && ! empty( $data['pages'][0]['url'] ) ? $data['pages'][0]['url'] : '' );
+    $title = get_the_title( $post_id );
+    $link  = get_permalink( $post_id );
+    // 3D book: cover, spine shade, page edges and a light sheen that sweeps across on hover.
+    $cover = '' === $image ? '' : '<a class="cb-cover cb-book" href="' . esc_url( $link ) . '"><span class="cb-book-in"><img src="' . esc_url( $image ) . '" alt="' . esc_attr( $title ) . '" loading="lazy"/><span class="cb-spine"></span><span class="cb-pages"></span><span class="cb-sheen"></span>' . $this->free_tag( $post_id ) . '</span></a>';
+    return '<div class="cb-thumb-card">' . $cover . '<div class="cb-thumb-title"><a href="' . esc_url( $link ) . '">' . esc_html( $title ) . '</a></div>' . $this->free_note( $post_id, 'cb-free-badge' )
+      . '<div class="cb-thumb-actions"><a class="cb-preview-button" href="' . esc_url( $link ) . '">' . esc_html( $this->base->get_translate( 'text_preview' ) ) . '</a></div></div>';
+  }
+
   /** "Free to read until 30 Nov" while a book is free for a limited time. */
-  private function free_note( $post_id, $class ) {
-    $last = is_numeric( $post_id ) ? $this->base->free_until( (int) $post_id ) : '';
-    /* translators: %s: date */
-    return '' === $last ? '' : '<div class="' . esc_attr( $class ) . '">' . esc_html( sprintf( __( 'Free to read until %s', '3d-corporate-book' ), date_i18n( get_option( 'date_format' ), strtotime( $last . ' 12:00:00' ) ) ) ) . '</div>';
+  public function free_note( $post_id, $class ) {
+    $last = is_numeric( $post_id ) && $this->base->is_free( (int) $post_id ) && 'free' !== $this->base->access_mode( (int) $post_id ) ? $this->base->free_until( (int) $post_id ) : '';
+    if ( '' === $last ) {
+      return '';
+    }
+    $text = wp_date( 'Y-m-d' ) === $last
+      ? __( 'Free to read today only', '3d-corporate-book' )
+      /* translators: %s: date */
+      : sprintf( __( 'Free to read until %s', '3d-corporate-book' ), date_i18n( get_option( 'date_format' ), strtotime( $last . ' 12:00:00' ) ) );
+    return '<div class="' . esc_attr( $class ) . '">' . esc_html( $text ) . '</div>';
   }
 
   /** "FREE" ribbon on a cover while the book can be read in full for free. */
   public function free_tag( $post_id ) {
-    return is_numeric( $post_id ) && '' !== $this->base->free_until( (int) $post_id ) ? '<span class="cb-free-tag">' . esc_html__( 'Free', '3d-corporate-book' ) . '</span>' : '';
+    return is_numeric( $post_id ) && $this->base->is_free( (int) $post_id ) ? '<span class="cb-free-tag">' . esc_html__( 'Free', '3d-corporate-book' ) . '</span>' : '';
   }
 
   /** "Print copy · ₹499" line on a cover card, when the book is sold in print. */
@@ -292,20 +315,16 @@ class Corporate_Book_ShortCode {
 	    if(post_password_required( $post )){
 				return '';
 	    }
-			//If flipbook post is private, only the user with read capability should be able to view.
-	    if ( ( $post->post_status === "private" && !current_user_can( 'read_post',$post_id ) ) ) {
+	    // Only published books are public; drafts, scheduled and private books show to people who may edit or read them.
+	    if ( 'publish' !== $post->post_status && ( in_array( $post->post_status, array( 'trash', 'auto-draft' ), true ) || ! current_user_can( 'private' === $post->post_status ? 'read_post' : 'edit_post', $post_id ) ) ) {
 		    return '';
 	    }
-	    //If flipbook post is draft, only the user with edit capability should be able to view.
-	    if ( ( $post->post_status === "draft" && !current_user_can( 'edit_post',$post_id) ) ) {
-		    return '';
+	    if ( 'corporate_book' === $post->post_type && 'thumb' === $type && isset( $attr['link'] ) && 'page' === $attr['link'] && is_post_type_viewable( 'corporate_book' ) ) {
+		    return $this->page_card( (int) $post_id );
 	    }
 	    // Subscription lock: guests and non-subscribers get the free preview only.
 	    $locked = ! $base->user_has_access( $post_id );
 	    if ( $locked ) {
-		    if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-			    define( 'DONOTCACHEPAGE', true );
-		    }
 		    unset( $attr['source'] );
 	    }
 			
@@ -419,7 +438,9 @@ class Corporate_Book_ShortCode {
             $shared      = min( $total, Corporate_Book_Window::shared_start( (int) $post_id ) );
             $saved       = min( $total, Corporate_Book_Window::reader_start( $post_id, $shared ? $shared : null ) );
             $preview_url = add_query_arg( 'start', max( 1, $saved ), Corporate_Book_Protected_PDF::url( $post_id ) );
-            $cb_window   = array( 'count' => $base->preview_pages( $total ), 'total' => $total, 'start' => max( 1, $saved ), 'fixed' => $saved > 0 );
+            $free_pages  = $base->preview_pages( $total );
+            $more_pages  = is_user_logged_in() ? 0 : $base->preview_pages( $total, true ) - $free_pages;
+            $cb_window   = array( 'count' => $free_pages, 'total' => $total, 'start' => max( 1, $saved ), 'fixed' => $saved > 0 );
           }
           if ( '' === $preview_url ) {
             if ( 'thumb' === $atts['type'] && ! ( isset( $attr['shelf'] ) && 'true' === trim( $attr['shelf'] ) ) ) {
@@ -435,6 +456,10 @@ class Corporate_Book_ShortCode {
         $post_data['cbLock']          = $base->lock_options();
         if ( isset( $cb_window ) ) {
           $post_data['cbLock']['window'] = $cb_window;
+          if ( $more_pages > 0 ) {
+            /* translators: %d: number of pages */
+            $post_data['cbLock']['text'] = sprintf( _n( 'Sign in or create a free account to read %d more page, or subscribe to read it all.', 'Sign in or create a free account to read %d more pages, or subscribe to read it all.', $more_pages, '3d-corporate-book' ), $more_pages );
+          }
         }
         // Second way to buy: a printed copy of this book, when it is for sale.
         $post_data['cbLock']['print'] = Corporate_Book_Shop::buy_button( $post_id );
@@ -468,7 +493,7 @@ class Corporate_Book_ShortCode {
     $html_attr['data-title'] = sanitize_title( $title );
     if ( !$multi && isset( $attr['slug'] ) && !empty( $attr['slug'] ) ) {
       $html_attr['slug'] = sanitize_title( $attr['slug'] );
-    } else if ( $share_slug == 'true' ) {
+    } else if ( $share_slug == 'true' && $post ) {
       $html_attr['slug'] = get_post( $post_id )->post_name;
     }
 		
@@ -521,14 +546,6 @@ class Corporate_Book_ShortCode {
       // Thumbnails show the book title and a Preview button below the cover (not on a shelf, which lays books out itself).
       if ( 'thumb' === $type && ! ( isset( $attr['shelf'] ) && 'true' === trim( $attr['shelf'] ) ) ) {
         // With a thumbnail the cover is the image itself; it opens the book like the button does.
-        $page_link = isset( $attr['link'] ) && 'page' === $attr['link'] && is_numeric( $post_id ) && is_post_type_viewable( 'corporate_book' ) ? get_permalink( (int) $post_id ) : '';
-        if ( $page_link ) {
-          // All Magazines: the cover and button lead to the magazine's own page, which has the reader and the prices.
-          // 3D book: cover, spine shade, page edges and a light sheen that sweeps across on hover.
-          $cover = empty( $thumb_url ) ? '' : '<a class="cb-cover cb-book" href="' . esc_url( $page_link ) . '"><span class="cb-book-in"><img src="' . esc_url( $thumb_url ) . '" alt="' . esc_attr( $title ) . '" loading="lazy"/><span class="cb-spine"></span><span class="cb-pages"></span><span class="cb-sheen"></span>' . $this->free_tag( $post_id ) . '</span></a>';
-          return '<div class="cb-thumb-card">' . $cover . '<div class="cb-thumb-title"><a href="' . esc_url( $page_link ) . '">' . esc_html( $title ) . '</a></div>' . $this->free_note( $post_id, 'cb-free-badge' )
-            . '<div class="cb-thumb-actions"><a class="cb-preview-button" href="' . esc_url( $page_link ) . '">' . esc_html( $base->get_translate( 'text_preview' ) ) . '</a></div></div>';
-        }
         if ( ! empty( $thumb_url ) ) {
           $html = '<div class="_df_button cb-trigger-custom cb-cover" id="' . esc_attr( $id ) . '_cover" data-option="option_' . esc_attr( $id ) . '" ' . $attrHTML . '><img src="' . esc_url( $thumb_url ) . '" alt="' . esc_attr( $title ) . '" loading="lazy"/></div>';
         }
@@ -539,7 +556,7 @@ class Corporate_Book_ShortCode {
       }
     }
     else {
-      $html = $this->free_note( $post_id, 'cb-free-note' ) . '<div class="_df_book df-lite' . esc_attr( $class ) . '" id="' . esc_attr( $id ) . '" ' . $attrHTML . '></div>';
+      $html = $this->free_note( $post_id, 'cb-free-note' ) . '<div class="_df_book df-lite ' . esc_attr( $class ) . '" id="' . esc_attr( $id ) . '" ' . $attrHTML . '></div>';
     }
 
     if ( count( $post_data ) > 0 ) {

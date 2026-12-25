@@ -28,6 +28,19 @@ class SettingsTest extends CB_Unit_Test {
     return array( 'zero' => array( '0', 1 ), 'over' => array( '250', 100 ), 'fraction up' => array( '9.2', 10 ), 'text' => array( 'abc', 10 ) );
   }
 
+  public function test_free_days_and_member_preview_stay_in_range() {
+    $this->assertSame( 7, $this->clean( 'subscription_free_days', '7' ) );
+    $this->assertSame( 0, $this->clean( 'subscription_free_days', '-3' ) );
+    $this->assertSame( 365, $this->clean( 'subscription_free_days', '9999' ) );
+    $this->assertSame( 20, $this->clean( 'subscription_preview_member', '20' ) );
+    $this->assertSame( '', $this->clean( 'subscription_preview_member', '' ) );
+  }
+
+  public function test_passwords_are_kept_as_typed() {
+    Corporate_Book::get_instance()->defaults['smtp_pass'] = array( 'std' => '', 'type' => 'password' );
+    $this->assertSame( 'a%20b<c>d', $this->clean( 'smtp_pass', ' a%20b<c>d ' ) );
+  }
+
   public function test_choices_only_accept_listed_values() {
     $this->assertSame( 'true', $this->clean( 'subscription_enable', 'true' ) );
     $this->assertSame( 'false', $this->clean( 'subscription_enable', 'maybe' ), 'unknown value falls back to default' );

@@ -254,7 +254,7 @@ class Corporate_Book_Shop {
       if ( count( $parts ) < 2 || strtoupper( $parts[0] ) !== $code || '' === $code ) {
         continue;
       }
-      if ( isset( $parts[2] ) && '' !== $parts[2] && gmdate( 'Y-m-d' ) > $parts[2] ) {
+      if ( isset( $parts[2] ) && '' !== $parts[2] && wp_date( 'Y-m-d' ) > $parts[2] ) {
         return null;
       }
       $value = rtrim( $parts[1], '%' );
@@ -554,7 +554,7 @@ class Corporate_Book_Shop {
     $base = Corporate_Book::get_instance();
     // Page styles for My account, Cart and Subscription: loaded in the page head on every theme.
     wp_enqueue_style( 'corporate-book-pages', plugins_url( 'assets/css/corporate-book-pages.css', $base->file ), array(), $base->version );
-    wp_register_script( 'corporate-book-shop', plugins_url( 'assets/js/corporate-book-shop.js', $base->file ), array(), $base->version, true );
+    wp_register_script( 'corporate-book-shop', plugins_url( 'assets/js/corporate-book-shop.js', $base->file ), array( 'corporate-book-reader' ), $base->version, true );
     wp_localize_script(
       'corporate-book-shop',
       'corporateBookShop',
@@ -693,9 +693,7 @@ class Corporate_Book_Shop {
    * @return string HTML.
    */
   public function cart_page() {
-    if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-      define( 'DONOTCACHEPAGE', true );
-    }
+    Corporate_Book::no_cache();
     if ( 'true' !== self::config( 'print_enable' ) ) {
       return '<p>' . esc_html__( 'Print copies are not on sale at the moment.', '3d-corporate-book' ) . '</p>';
     }
@@ -815,7 +813,7 @@ class Corporate_Book_Shop {
     }
     // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked above.
     $method = isset( $_POST['payment'] ) && 'cod' === $_POST['payment'] && 'true' === self::config( 'print_cod' ) ? 'cod' : 'razorpay';
-    if ( 'razorpay' === $method && ! Corporate_Book_Account::razorpay_ready() ) {
+    if ( 'razorpay' === $method && $quote['total'] > 0 && ! Corporate_Book_Account::razorpay_ready() ) {
       wp_send_json_error( array( 'message' => __( 'Online payment is not set up yet. Please try again later.', '3d-corporate-book' ) ), 503 );
     }
     // At most 10 orders an hour per reader, so cash-on-delivery orders cannot be used to flood the shop.
@@ -845,8 +843,8 @@ class Corporate_Book_Shop {
     }
     // phpcs:enable
     wp_update_post( array( 'ID' => $order, 'post_title' => sprintf( /* translators: %d: order number */ __( 'Order #%d', '3d-corporate-book' ), $order ) ) );
-    if ( 'cod' === $method ) {
-      wp_update_post( array( 'ID' => $order, 'post_status' => 'cb-cod' ) );
+    if ( 'cod' === $method || 0 === $quote['total'] ) { // nothing to pay (a 100% coupon with free shipping): Razorpay refuses ₹0
+      wp_update_post( array( 'ID' => $order, 'post_status' => 'cod' === $method ? 'cb-cod' : 'cb-paid' ) );
       wp_send_json_success( array( 'done' => true, 'order' => $order, 'message' => self::thanks( $order ) ) );
     }
     $rzp = Corporate_Book_Account::api(
@@ -943,10 +941,13 @@ class Corporate_Book_Shop {
       return true;
     }
     $payment = (string) get_post_meta( $order, '_cb_rzp_payment', true );
+    $totals  = (array) get_post_meta( $order, '_cb_totals', true ) + array( 'total' => 0 );
+    if ( 0 === (int) $totals['total'] ) {
+      return true; // a free order: nothing to give back
+    }
     if ( 'cod' === get_post_meta( $order, '_cb_payment', true ) || '' === $payment ) {
       return false;
     }
-    $totals = (array) get_post_meta( $order, '_cb_totals', true ) + array( 'total' => 0 );
     $refund = Corporate_Book_Account::api( 'POST', 'payments/' . $payment . '/refund', array( 'amount' => (int) $totals['total'] ) );
     if ( is_wp_error( $refund ) || empty( $refund['id'] ) ) {
       return false;
@@ -1027,7 +1028,7 @@ class Corporate_Book_Shop {
     $totals = get_post_meta( $order, '_cb_totals', true );
     if ( in_array( $type, array( 'payment.captured', 'order.paid' ), true ) && isset( $payment['amount'], $payment['id'] ) && (int) $payment['amount'] === (int) $totals['total'] ) {
       self::mark_paid( $order, (string) $payment['id'] );
-    } elseif ( in_array( $type, array( 'refund.processed', 'payment.refunded' ), true ) && in_array( get_post_status( $order ), array( 'cb-paid', 'cb-shipped', 'cb-delivered', 'cb-return' ), true ) ) {
+    } elseif ( in_array( $type, array( 'refund.processed', 'payment.refunded' ), true ) && Corporate_Book_Account::refunded_in_full( $payment ) && in_array( get_post_status( $order ), array( 'cb-paid', 'cb-shipped', 'cb-delivered', 'cb-return' ), true ) ) {
       wp_update_post( array( 'ID' => $order, 'post_status' => 'cb-return' === get_post_status( $order ) ? 'cb-returned' : 'cb-refunded' ) );
     }
   }

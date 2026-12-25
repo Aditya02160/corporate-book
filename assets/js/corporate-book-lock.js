@@ -22,7 +22,7 @@
     return list;
   }
 
-  function showLock(app, lock, page) {
+  function showLock(app, lock) {
     var panel = app.container.find('.cb-lock');
     if (!panel.length) {
       panel = $('<div class="cb-lock"><div class="cb-lock-title"></div><div class="cb-lock-box"><p class="cb-lock-text"></p><div class="cb-lock-account"></div></div></div>');
@@ -56,15 +56,23 @@
     }
     app.cbLockWatched = true;
     if (lock.window) {
-      // The book has every page; only the window is real. Outside it, show the panel.
-      setInterval(function () {
-        var start = lock.window.start || 1;
-        var end = start + lock.window.count - 1;
+      // The book has every page; only the cover and the window are real. Outside them, show the panel.
+      var start = lock.window.start || 1;
+      var end = Math.min(lock.window.total, start + lock.window.count - 1);
+      // Which pages are free, for a few seconds: a reader who came through a page link starts in the middle of the book.
+      var note = $('<div class="cb-free-pages" role="status"></div>').text((lock.pages || '').replace('%1$d', start).replace('%2$d', end).replace('%3$d', lock.window.total)).appendTo(app.container);
+      setTimeout(function () { note.addClass('cb-gone'); }, 9000);
+      var look = setInterval(function () {
+        if (app.closeRequested || !document.contains(app.container[0])) {
+          clearInterval(look); // the pop-up was closed
+          return;
+        }
         var page = app.currentPageNumber;
         var panel = app.container.find('.cb-lock');
         // In two-page view the page on the right of the window's first page still counts.
-        if (page > end || page < start - 1) {
-          showLock(app, lock, Math.max(1, Math.min(page, lock.window.total)));
+        if (page !== 1 && (page > end || page < start - 1)) {
+          note.addClass('cb-gone');
+          showLock(app, lock);
         } else if (panel.is(':visible')) {
           panel.hide();
         }

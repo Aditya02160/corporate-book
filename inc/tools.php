@@ -296,7 +296,7 @@ class Corporate_Book_Tools {
   public static function stats() {
     $months = array();
     for ( $i = 11; $i >= 0; $i-- ) {
-      $months[ gmdate( 'Y-m', strtotime( "first day of -$i month" ) ) ] = array( 'print' => 0, 'orders' => 0, 'subs' => 0 );
+      $months[ gmdate( 'Y-m', strtotime( wp_date( 'Y-m' ) . "-01 -$i month" ) ) ] = array( 'print' => 0, 'orders' => 0, 'subs' => 0 );
     }
     $books   = array();
     $revenue = 0;
@@ -327,7 +327,7 @@ class Corporate_Book_Tools {
     foreach ( get_users( array( 'meta_key' => Corporate_Book_Account::ORDERS, 'fields' => 'ID', 'number' => 5000 ) ) as $user_id ) {
       foreach ( (array) get_user_meta( $user_id, Corporate_Book_Account::ORDERS, true ) as $order ) {
         if ( ! empty( $order['paid'] ) && empty( $order['refunded'] ) ) {
-          $month = gmdate( 'Y-m', (int) $order['time'] );
+          $month = wp_date( 'Y-m', (int) $order['time'] );
           if ( isset( $months[ $month ] ) ) {
             $months[ $month ]['subs'] += (int) $order['amount'];
           }

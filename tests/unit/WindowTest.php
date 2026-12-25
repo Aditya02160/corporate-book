@@ -88,14 +88,29 @@ class WindowTest extends CB_Unit_Test {
     return $pdf . "startxref\n" . $offs[ $xs ] . "\n%%EOF";
   }
 
+  /** An open file with these bytes. */
+  private static function open( $bytes ) {
+    $file = fopen( 'php://memory', 'w+b' );
+    fwrite( $file, $bytes );
+    return $file;
+  }
+
+  /** The preview copy of a PDF, as bytes. */
+  private static function cut( $pdf, $start, $count, $note ) {
+    $to = fopen( 'php://memory', 'w+b' );
+    ( new Corporate_Book_Window( self::open( $pdf ) ) )->build( $start, $count, $note, $to );
+    rewind( $to );
+    return stream_get_contents( $to );
+  }
+
   /** Text of each page of a PDF. */
   private static function texts( $pdf ) {
-    $w   = new Corporate_Book_Window( $pdf );
+    $w   = new Corporate_Book_Window( self::open( $pdf ) );
     $out = array();
     foreach ( $w->pages() as $p ) {
       $page = Corporate_Book_Window::dict( $w->raw( $p[0] )[0] );
       preg_match( '/^(\d+)/', $page['Contents'], $m );
-      $out[] = $w->raw( (int) $m[1] )[1];
+      $out[] = $w->stream( (int) $m[1] );
     }
     return $out;
   }
@@ -103,8 +118,8 @@ class WindowTest extends CB_Unit_Test {
   #[PHPUnit\Framework\Attributes\DataProvider('kinds')]
   public function test_window_keeps_every_page_but_only_the_window_is_real( $compact, $packed, $predictor ) {
     $source = self::make( 10, $compact, $packed, $predictor );
-    $this->assertSame( 10, ( new Corporate_Book_Window( $source ) )->page_count() );
-    $copy  = ( new Corporate_Book_Window( $source ) )->build( 4, 2, 'Subscribe to read this page' );
+    $this->assertSame( 10, ( new Corporate_Book_Window( self::open( $source ) ) )->page_count() );
+    $copy  = self::cut( $source, 4, 2, 'Subscribe to read this page' );
     $texts = self::texts( $copy );
     $this->assertCount( 10, $texts, 'same number of pages as the book' );
     $this->assertStringContainsString( '(Page 4)', $texts[3] );
@@ -129,19 +144,53 @@ class WindowTest extends CB_Unit_Test {
 
   public function test_window_at_the_end_and_beyond() {
     $source = self::make( 6 );
-    $texts  = self::texts( ( new Corporate_Book_Window( $source ) )->build( 6, 3, 'Locked' ) );
+    $texts  = self::texts( self::cut( $source, 6, 3, 'Locked' ) );
     $this->assertCount( 6, $texts );
     $this->assertStringContainsString( '(Page 6)', $texts[5] );
     $this->assertStringContainsString( 'Locked', $texts[4] );
   }
 
+  /** Magazines from design programs have tens of thousands of objects; one pattern for the whole table gave up at about 20,000. */
+  public function test_a_book_with_a_very_long_object_table_has_free_pages() {
+    $source = self::make( 6 );
+    $size   = 60000;
+    $pos    = strpos( $source, 'xref' . "\n" );
+    preg_match( '/^xref\n0 (\d+)\n/', substr( $source, $pos ), $m );
+    $rows   = str_repeat( "0000000000 65535 f \n", $size - (int) $m[1] );
+    $source = str_replace( array( "xref\n0 $m[1]\n", 'trailer' ), array( "xref\n0 $size\n", $rows . 'trailer' ), $source );
+    $this->assertSame( 6, ( new Corporate_Book_Window( self::open( $source ) ) )->page_count() );
+    $this->assertStringContainsString( '(Page 3)', self::texts( self::cut( $source, 3, 1, 'Locked' ) )[2] );
+  }
+
+  public function test_private_design_data_is_left_out() {
+    $source = self::make( 4 );
+    $page   = "<</Type /Page /Parent 2 0 R /Contents 7 0 R>>";
+    $this->assertStringContainsString( $page, $source );
+    $at     = strpos( $source, $page );
+    $extra  = "<</Type /Page /Parent 2 0 R /Contents 7 0 R /PieceInfo <</Illustrator (whole book)>> >>";
+    $source = self::shift( substr( $source, 0, $at ) . $extra . substr( $source, $at + strlen( $page ) ), $at, strlen( $extra ) - strlen( $page ) );
+    $copy   = self::cut( $source, 2, 1, 'Locked' );
+    $this->assertStringContainsString( '(Page 2)', $copy );
+    $this->assertStringNotContainsString( 'whole book', $copy );
+  }
+
+  /** Moves the offsets after $at by $by bytes in a classic PDF whose text grew there. */
+  private static function shift( $pdf, $at, $by ) {
+    $pdf = preg_replace_callback( '/(\d{10}) 00000 n/', function ( $m ) use ( $at, $by ) {
+      return sprintf( '%010d 00000 n', (int) $m[1] > $at ? (int) $m[1] + $by : (int) $m[1] );
+    }, $pdf );
+    return preg_replace_callback( '/startxref\n(\d+)/', function ( $m ) use ( $by ) {
+      return "startxref\n" . ( (int) $m[1] + $by );
+    }, $pdf );
+  }
+
   public function test_unreadable_files_are_refused() {
     $this->expectException( Exception::class );
-    new Corporate_Book_Window( 'not a pdf' );
+    new Corporate_Book_Window( self::open( 'not a pdf' ) );
   }
 
   public function test_encrypted_files_are_refused() {
     $this->expectException( Exception::class );
-    new Corporate_Book_Window( str_replace( '/Root 1 0 R>>', '/Root 1 0 R/Encrypt 99 0 R>>', self::make( 2 ) ) );
+    new Corporate_Book_Window( self::open( str_replace( '/Root 1 0 R>>', '/Root 1 0 R/Encrypt 99 0 R>>', self::make( 2 ) ) ) );
   }
 }

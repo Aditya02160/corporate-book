@@ -52,7 +52,7 @@ class Corporate_Book_Settings {
       'pdf' => array( 'enable_annotation', 'link_target', 'range_size', 'attachment_lightbox' ),
       'translate' => array( 'external_translate', 'text_toggle_sound', 'text_toggle_thumbnails', 'text_toggle_outline', 'text_previous_page', 'text_next_page', 'text_toggle_fullscreen', 'text_zoom_in', 'text_zoom_out', 'text_toggle_help', 'text_single_page_mode', 'text_double_page_mode', 'text_goto_first_page', 'text_goto_last_page', 'text_share', 'text_mail_subject', 'text_mail_body', 'text_loading', 'text_sign_in', 'text_subscribe', 'text_locked', 'text_subscribe_button', 'text_preview' ),
       'print' => array( 'print_enable', 'print_unit_cost', 'print_pack_cost', 'print_copy_weight', 'print_pack_weight', 'print_ship_mode', 'print_zones', 'print_flat_rate', 'print_free_above', 'print_cod', 'print_terms_url', 'print_coupons', 'print_bundle_days', 'print_email', 'print_low_stock', 'print_return_days', 'invoice_business', 'invoice_gstin', 'invoice_address', 'invoice_prefix', 'shiprocket_email', 'shiprocket_password', 'shiprocket_pickup' ),
-      'subscription' => array( 'subscription_enable', 'subscription_free_until', 'subscription_url', 'subscription_preview_percent', 'subscription_roles', 'subscription_login_shortcode', 'google_client_id', 'subscription_signup', 'signup_otp', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'smtp_from_name', 'razorpay_key_id', 'razorpay_key_secret', 'razorpay_webhook_secret', 'subscription_currency', 'subscription_plans' ),
+      'subscription' => array( 'subscription_enable', 'subscription_free_days', 'subscription_free_until', 'subscription_preview_percent', 'subscription_preview_member', 'subscription_url', 'subscription_roles', 'subscription_login_shortcode', 'google_client_id', 'subscription_signup', 'signup_otp', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'smtp_from_name', 'razorpay_key_id', 'razorpay_key_secret', 'razorpay_webhook_secret', 'subscription_currency', 'subscription_plans' ),
       'advanced' => array( 'selectiveScriptLoading', 'enable_analytics', 'delete_data' ),
   );
 
@@ -132,11 +132,20 @@ class Corporate_Book_Settings {
       'desk_scene'                   => __( 'On: the book lies on a wooden desk with a lamp, coffee, pen and glasses. Readers can switch the lamp on and off. Off: the colour or image below is used.', '3d-corporate-book' ),
       'bg_color'                     => __( 'Colour behind the book (when Reading Desk is off).', '3d-corporate-book' ),
       'bg_image'                     => __( 'Optional picture behind the book. It replaces the colour.', '3d-corporate-book' ),
-      'post_urls'                    => __( 'On: every book gets its own web page, and /corporate-book/ lists all books.', '3d-corporate-book' ),
+      'post_urls'                    => __( 'On: every book gets its own web page, and /business-magazine/ lists them all.', '3d-corporate-book' ),
       'enable_search'                => __( 'Adds a search button so readers can find words in the PDF.', '3d-corporate-book' ),
       'subscription_enable'          => __( 'On: readers see only the free preview until they subscribe. Off: every book is free to read.', '3d-corporate-book' ),
+      'subscription_free_days'       => __( 'Every new magazine is free for everyone for this many days after you publish it, then it locks by itself. 7 = the first 7 days, 0 = off.', '3d-corporate-book' ),
       'subscription_free_until'      => __( 'Optional promotion: every book is free to read in full until the end of this day. Empty = no promotion.', '3d-corporate-book' ),
       'subscription_preview_percent' => __( 'How much of each book is free. 10 means the first 10% of pages.', '3d-corporate-book' ),
+      'subscription_preview_member'  => __( 'Optional. Readers who sign in read this much free, for example 20: a reason to create an account. Empty = the same as guests.', '3d-corporate-book' ),
+      'signup_otp'                   => __( 'On: new readers must type a 6-digit code we email them. Set up the email account below first.', '3d-corporate-book' ),
+      'smtp_host'                    => __( 'Mail server that sends the codes and receipts: smtp.gmail.com, smtp.hostinger.com or smtp.office365.com. Empty = your server sends them itself.', '3d-corporate-book' ),
+      'smtp_port'                    => __( '587 with TLS, or 465 with SSL.', '3d-corporate-book' ),
+      'smtp_secure'                  => __( 'TLS for port 587, SSL for port 465.', '3d-corporate-book' ),
+      'smtp_user'                    => __( 'The mailbox that sends the emails.', '3d-corporate-book' ),
+      'smtp_pass'                    => __( 'Password of that mailbox. For Gmail, make an App Password and paste its 16 letters.', '3d-corporate-book' ),
+      'print_return_days'            => __( 'Readers can ask to return a delivered order within this many days. 0 = no returns.', '3d-corporate-book' ),
       'subscription_signup'          => __( 'On: readers can create an account themselves.', '3d-corporate-book' ),
       'google_client_id'             => __( 'Optional. Adds a "Continue with Google" button. Leave empty if you do not use it.', '3d-corporate-book' ),
       'razorpay_key_id'              => __( 'From Razorpay Dashboard > Account & Settings > API Keys. Start with a Test Mode key (rzp_test_...).', '3d-corporate-book' ),
@@ -323,6 +332,16 @@ class Corporate_Book_Settings {
     if ( 'subscription_preview_percent' === $key ) {
       return is_numeric( $value ) ? max( 1, min( 100, (int) ceil( $value ) ) ) : 10;
     }
+    if ( 'subscription_preview_member' === $key ) {
+      return is_numeric( $value ) && $value > 0 ? min( 100, (int) ceil( $value ) ) : '';
+    }
+    if ( 'subscription_free_days' === $key ) {
+      return is_numeric( $value ) ? max( 0, min( 365, (int) $value ) ) : 0;
+    }
+    if ( is_array( $setting ) && isset( $setting['type'] ) && 'password' === $setting['type'] ) {
+      // Kept as typed: the usual cleaning drops parts like %20 or <a from a password, and then it is refused.
+      return trim( wp_check_invalid_utf8( $value ) );
+    }
     if ( is_array( $setting ) && isset( $setting['choices'] ) ) {
       return ( 'global' !== $value && array_key_exists( $value, $setting['choices'] ) ) ? $value : $this->base->get_default( $key );
     }
@@ -471,6 +490,7 @@ class Corporate_Book_Settings {
       Corporate_Book_Protected_PDF::protect_all();
     }
 
+    Corporate_Book::purge_caches();
     add_action( 'admin_notices', array( $this, 'updated_settings' ) );
     
   }

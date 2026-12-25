@@ -114,7 +114,7 @@ class Corporate_Book_Account {
   }
 
   private static function date( $time ) {
-    return date_i18n( get_option( 'date_format' ), $time );
+    return wp_date( get_option( 'date_format' ), $time );
   }
 
   private static function here() {
@@ -124,6 +124,16 @@ class Corporate_Book_Account {
   private static function orders( $user_id ) {
     $orders = get_user_meta( $user_id, self::ORDERS, true );
     return is_array( $orders ) ? $orders : array();
+  }
+
+  /** Stores a reader's payments: the newest 200, and always the auto-renew one, which every later charge looks up. */
+  private static function save_orders( $user_id, $orders ) {
+    if ( count( $orders ) > 200 ) {
+      $auto   = self::autopay( $user_id );
+      $keep   = $auto && isset( $orders[ $auto['id'] ] ) ? array( $auto['id'] => $orders[ $auto['id'] ] ) : array();
+      $orders = $keep + array_slice( $orders, -200, null, true );
+    }
+    update_user_meta( $user_id, self::ORDERS, $orders );
   }
 
   /**
@@ -136,7 +146,7 @@ class Corporate_Book_Account {
   public static function box( $with_plans = true ) {
     $base = Corporate_Book::get_instance();
     if ( ! wp_script_is( 'corporate-book-account', 'enqueued' ) ) {
-      wp_enqueue_script( 'corporate-book-account', plugins_url( 'assets/js/corporate-book-account.js', $base->file ), array(), $base->version, true );
+      wp_enqueue_script( 'corporate-book-account', plugins_url( 'assets/js/corporate-book-account.js', $base->file ), array( 'corporate-book-reader' ), $base->version, true );
       wp_localize_script(
         'corporate-book-account',
         'corporateBookAccount',
@@ -145,6 +155,7 @@ class Corporate_Book_Account {
           'nonce'     => wp_create_nonce( self::NONCE ),
           'failed'    => __( 'Something went wrong. Try again.', '3d-corporate-book' ),
           'cancelled' => __( 'Payment cancelled.', '3d-corporate-book' ),
+          'gift'       => __( 'Enter the email address of the person you are giving it to.', '3d-corporate-book' ),
           'verify'     => __( 'Verify and create account', '3d-corporate-book' ),
           'autopayOff' => __( 'Turn off auto-renew? You keep reading until your paid period ends. No refund and no more charges.', '3d-corporate-book' ),
         )
@@ -183,6 +194,7 @@ class Corporate_Book_Account {
           . '<input type="text" name="city" autocomplete="address-level2" placeholder="' . esc_attr__( 'City', '3d-corporate-book' ) . '" aria-label="' . esc_attr__( 'City', '3d-corporate-book' ) . '"/>'
           . '<input type="password" name="pwd" required minlength="8" autocomplete="new-password" placeholder="' . esc_attr__( 'Password (8 characters or more)', '3d-corporate-book' ) . '" aria-label="' . esc_attr__( 'Password', '3d-corporate-book' ) . '"/>'
           . '<input type="text" name="otp" class="cb-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="' . esc_attr__( '6-digit code from your email', '3d-corporate-book' ) . '" aria-label="' . esc_attr__( 'Verification code', '3d-corporate-book' ) . '" hidden disabled/>'
+          . '<button type="button" class="cb-otp-again" hidden>' . esc_html__( 'Send a new code', '3d-corporate-book' ) . '</button>'
           . '</div>'
           . '<button type="submit" class="cb-lock-signin">' . esc_html__( 'Create account', '3d-corporate-book' ) . '</button>'
           . '<p class="cb-account-links"><a href="#" class="cb-show-signin">' . esc_html__( 'I already have an account', '3d-corporate-book' ) . '</a></p></form>';
@@ -241,9 +253,7 @@ class Corporate_Book_Account {
    * @return string HTML.
    */
   public function shortcode() {
-    if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-      define( 'DONOTCACHEPAGE', true );
-    }
+    Corporate_Book::no_cache();
     wp_enqueue_style( 'corporate-book-style' );
     return '<div class="cb-lock cb-lock-static"><div class="cb-lock-box">' . self::box() . '</div></div>';
   }
@@ -255,9 +265,7 @@ class Corporate_Book_Account {
    * @return string HTML.
    */
   public function subscription_page() {
-    if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-      define( 'DONOTCACHEPAGE', true );
-    }
+    Corporate_Book::no_cache();
     wp_enqueue_style( 'corporate-book-style' );
     $base   = Corporate_Book::get_instance();
     $box    = self::box( false );
@@ -421,9 +429,7 @@ class Corporate_Book_Account {
    * @return string HTML.
    */
   public function profile_page() {
-    if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-      define( 'DONOTCACHEPAGE', true );
-    }
+    Corporate_Book::no_cache();
     wp_enqueue_style( 'corporate-book-style' );
     $box = self::box( false ); // also loads the account script
     // phpcs:disable WordPress.Security.NonceVerification.Recommended -- these only pick which form to show.
@@ -696,8 +702,7 @@ class Corporate_Book_Account {
   // ---- Sign in and sign up -------------------------------------------------------------------
 
   private static function throttle_key( $what, $who = '' ) {
-    $ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-    return 'cb_try_' . $what . '_' . md5( $ip . '|' . strtolower( $who ) );
+    return 'cb_try_' . $what . '_' . md5( Corporate_Book::client_ip() . '|' . strtolower( $who ) );
   }
 
   private static function too_many( $key, $limit ) {
@@ -715,14 +720,19 @@ class Corporate_Book_Account {
     $password = isset( $_POST['pwd'] ) ? (string) wp_unslash( $_POST['pwd'] ) : '';
     // Five wrong passwords for one account from one address lock that pair for 15 minutes.
     $key = self::throttle_key( 'signin', $login );
-    if ( self::too_many( $key, 5 ) ) {
+    // And 50 for one account from anywhere: the address a visitor sends along can be made up.
+    $all = 'cb_try_signin_' . md5( strtolower( $login ) );
+    if ( self::too_many( $key, 5 ) || self::too_many( $all, 50 ) ) {
       wp_send_json_error( __( 'Too many attempts. Try again in 15 minutes.', '3d-corporate-book' ), 429 );
     }
     $user = wp_signon( array( 'user_login' => $login, 'user_password' => $password, 'remember' => true ), is_ssl() );
     if ( is_wp_error( $user ) ) {
       self::count_try( $key );
+      self::count_try( $all );
       wp_send_json_error( __( 'Incorrect email or password.', '3d-corporate-book' ), 401 );
     }
+    delete_transient( $key );
+    delete_transient( $all );
     wp_send_json_success();
   }
 
@@ -747,7 +757,6 @@ class Corporate_Book_Account {
     if ( email_exists( $email ) || username_exists( $email ) ) {
       wp_send_json_error( __( 'This email already has an account. Sign in instead.', '3d-corporate-book' ), 400 );
     }
-    self::count_try( $key );
     // phpcs:disable WordPress.Security.NonceVerification.Missing -- checked above.
     $get   = function ( $key ) {
       return isset( $_POST[ $key ] ) ? substr( sanitize_text_field( wp_unslash( $_POST[ $key ] ) ), 0, 100 ) : '';
@@ -763,7 +772,13 @@ class Corporate_Book_Account {
       $code = isset( $_POST['otp'] ) ? preg_replace( '/\D/', '', sanitize_text_field( wp_unslash( $_POST['otp'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked above.
       $sent = get_transient( $slot );
       if ( '' === $code || ! is_array( $sent ) ) {
-        // Step 1: email a 6-digit code (valid 10 minutes, 5 tries).
+        // Step 1: email a 6-digit code (valid 10 minutes, 5 tries); at most 5 codes to one mailbox in 15 minutes.
+        $mailbox = 'cb_try_otp_' . md5( strtolower( $email ) );
+        if ( self::too_many( $mailbox, 5 ) ) {
+          wp_send_json_error( __( 'We already sent several codes to this email. Check the spam folder, or try again in 15 minutes.', '3d-corporate-book' ), 429 );
+        }
+        self::count_try( $mailbox );
+        self::count_try( $key );
         $otp = (string) wp_rand( 100000, 999999 );
         set_transient( $slot, array( 'hash' => wp_hash( $otp . '|' . strtolower( $email ) ), 'tries' => 0 ), 10 * MINUTE_IN_SECONDS );
         $site = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
@@ -786,6 +801,8 @@ class Corporate_Book_Account {
         wp_send_json_error( __( 'That code is not right. Check the email and try again.', '3d-corporate-book' ), 400 );
       }
       delete_transient( $slot );
+    } else {
+      self::count_try( $key );
     }
     $user_id = wp_insert_user( array( 'user_login' => $email, 'user_email' => $email, 'user_pass' => $password, 'role' => self::ROLE, 'first_name' => $first, 'last_name' => $last, 'display_name' => trim( $first . ' ' . $last ) ) );
     if ( is_wp_error( $user_id ) ) {
@@ -867,7 +884,19 @@ class Corporate_Book_Account {
    * @param string $payment_id Razorpay payment ID.
    */
   private static function settle( $user_id, $order_id, $payment_id ) {
-    $orders                      = self::orders( $user_id );
+    // The browser and Razorpay's webhook can confirm one payment at the same moment: only the first may add days.
+    $lock = 'cb_settling_' . $payment_id;
+    if ( ! add_option( $lock, '1', '', false ) ) {
+      sleep( 1 ); // let the other request finish, so the date shown next is the new one
+      wp_cache_delete( $user_id, 'user_meta' );
+      return;
+    }
+    wp_cache_delete( $user_id, 'user_meta' );
+    $orders = self::orders( $user_id );
+    if ( ! isset( $orders[ $order_id ] ) || '' !== $orders[ $order_id ]['paid'] ) {
+      delete_option( $lock );
+      return;
+    }
     $orders[ $order_id ]['paid'] = $payment_id;
     update_user_meta( $user_id, self::ORDERS, $orders );
     $reader = $user_id;
@@ -878,6 +907,7 @@ class Corporate_Book_Account {
       $reader = is_wp_error( $reader ) ? $user_id : (int) $reader;
     }
     update_user_meta( $reader, self::UNTIL, max( time(), self::until( $reader ) ) + $orders[ $order_id ]['days'] * DAY_IN_SECONDS );
+    delete_option( $lock );
     if ( $reader !== $user_id ) {
       $giver = get_userdata( $user_id );
       /* translators: %s: site name */
@@ -961,7 +991,7 @@ class Corporate_Book_Account {
       }
       $orders               = self::orders( $user->ID );
       $orders[ $sub['id'] ] = array( 'amount' => $amount, 'days' => $plan['days'], 'plan' => $plan['name'], 'time' => time(), 'paid' => '', 'gift' => '', 'autopay' => 1 );
-      update_user_meta( $user->ID, self::ORDERS, array_slice( $orders, -20, null, true ) );
+      self::save_orders( $user->ID, $orders );
       wp_send_json_success(
         array(
           'key'             => self::config( 'razorpay_key_id' ),
@@ -989,7 +1019,7 @@ class Corporate_Book_Account {
     }
     $orders                 = self::orders( $user->ID );
     $orders[ $order['id'] ] = array( 'amount' => $amount, 'days' => $plan['days'], 'plan' => $plan['name'], 'time' => time(), 'paid' => '', 'gift' => $gift );
-    update_user_meta( $user->ID, self::ORDERS, array_slice( $orders, -20, null, true ) );
+    self::save_orders( $user->ID, $orders );
     wp_send_json_success(
       array(
         'key'         => self::config( 'razorpay_key_id' ),
@@ -1161,7 +1191,7 @@ class Corporate_Book_Account {
     $order = $orders[ $oid ];
     if ( in_array( $type, array( 'payment.captured', 'order.paid' ), true ) && '' === $order['paid'] && isset( $payment['amount'], $payment['id'] ) && (int) $payment['amount'] === (int) $order['amount'] ) {
       self::settle( $user_id, $oid, (string) $payment['id'] );
-    } elseif ( in_array( $type, array( 'refund.processed', 'payment.refunded' ), true ) && '' !== $order['paid'] && empty( $order['refunded'] ) ) {
+    } elseif ( in_array( $type, array( 'refund.processed', 'payment.refunded' ), true ) && self::refunded_in_full( $payment ) && '' !== $order['paid'] && empty( $order['refunded'] ) ) {
       $orders[ $oid ]['refunded'] = time();
       update_user_meta( $user_id, self::ORDERS, $orders );
       $friend = '' !== (string) $order['gift'] ? get_user_by( 'email', $order['gift'] ) : null;
@@ -1169,6 +1199,11 @@ class Corporate_Book_Account {
       update_user_meta( $reader, self::UNTIL, max( 0, self::until( $reader ) - $order['days'] * DAY_IN_SECONDS ) );
     }
     wp_send_json_success( 'ok' );
+  }
+
+  /** Part of the money back (a goodwill refund) does not end access or cancel an order. */
+  public static function refunded_in_full( $payment ) {
+    return ! isset( $payment['refund_status'] ) || 'partial' !== $payment['refund_status'];
   }
 
   /**
@@ -1189,7 +1224,7 @@ class Corporate_Book_Account {
         update_user_meta( $user_id, 'cb_autopay', array( 'id' => $sub_id, 'status' => 'active', 'plan' => $orders[ $sub_id ]['plan'] ) );
       } elseif ( $orders[ $sub_id ]['paid'] !== $pay && ! isset( $orders[ 'renew_' . $pay ] ) ) {
         $orders[ 'renew_' . $pay ] = array( 'amount' => (int) $payment['amount'], 'days' => $orders[ $sub_id ]['days'], 'plan' => $orders[ $sub_id ]['plan'], 'time' => time(), 'paid' => '', 'gift' => '', 'autopay' => 1 );
-        update_user_meta( $user_id, self::ORDERS, array_slice( $orders, -20, null, true ) );
+        self::save_orders( $user_id, $orders );
         self::settle( $user_id, 'renew_' . $pay, $pay );
       }
     } elseif ( in_array( $type, array( 'subscription.cancelled', 'subscription.completed', 'subscription.halted' ), true ) ) {
@@ -1256,7 +1291,7 @@ class Corporate_Book_Account {
     $orders = self::orders( $user_id );
     $label  = 365 === (int) $days ? __( 'Free year (from the team)', '3d-corporate-book' ) : __( 'Free month (from the team)', '3d-corporate-book' );
     $orders[ 'free_' . time() . '_' . $days ] = array( 'amount' => 0, 'days' => (int) $days, 'plan' => $label, 'time' => time(), 'paid' => 'admin', 'gift' => '' );
-    update_user_meta( $user_id, self::ORDERS, array_slice( $orders, -20, null, true ) );
+    self::save_orders( $user_id, $orders );
     $user = get_userdata( $user_id );
     if ( $user ) {
       $site = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
@@ -1366,7 +1401,7 @@ class Corporate_Book_Account {
   }
 
   public function profile_field( $user ) {
-    $date = self::until( $user->ID ) ? gmdate( 'Y-m-d', self::until( $user->ID ) ) : '';
+    $date = self::until( $user->ID ) ? wp_date( 'Y-m-d', self::until( $user->ID ) ) : '';
     ?>
     <h2><?php esc_html_e( 'Corporate Book', '3d-corporate-book' ); ?></h2>
     <table class="form-table" role="presentation">
@@ -1393,11 +1428,14 @@ class Corporate_Book_Account {
       return;
     }
     $date = sanitize_text_field( wp_unslash( $_POST['corporate_book_until'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
-    $time = preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ? strtotime( $date . ' 23:59:59 UTC' ) : false;
-    if ( $time ) {
-      update_user_meta( $user_id, self::UNTIL, $time );
-    } else {
-      delete_user_meta( $user_id, self::UNTIL );
+    // Saving the profile for another reason leaves the end time alone; a new date runs to the end of that day, site time.
+    if ( ( self::until( $user_id ) ? wp_date( 'Y-m-d', self::until( $user_id ) ) : '' ) !== $date ) {
+      $end = preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ? date_create_immutable( $date . ' 23:59:59', wp_timezone() ) : false;
+      if ( $end ) {
+        update_user_meta( $user_id, self::UNTIL, $end->getTimestamp() );
+      } else {
+        delete_user_meta( $user_id, self::UNTIL );
+      }
     }
     $free = isset( $_POST['corporate_book_free'] ) ? absint( $_POST['corporate_book_free'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing
     if ( in_array( $free, array( 30, 365 ), true ) ) {

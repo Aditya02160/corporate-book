@@ -4,7 +4,7 @@
  * Plugin Name: Corporate Book
  * Description: Realistic 3D Corporate Books, PDF viewer and PDF embed for WordPress.
  *
- * Version: 1.1.0
+ * Version: 1.2.0
  * Text Domain: 3d-corporate-book
  * Author: aditya
  * License: GPLv2 or later
@@ -47,7 +47,7 @@ if ( !class_exists( 'Corporate_Book' ) ) {
      *
      * @var string
      */
-    public $version = '1.1.0';
+    public $version = '1.2.0';
 
     /**
      * The name of the plugin.
@@ -93,7 +93,7 @@ if ( !class_exists( 'Corporate_Book' ) ) {
     public $external_translate;
     public $selective_script_loading;
     public function __construct() {
-      // Asset URLs end in ?ver=1.1.0.<release time>: every uploaded release busts browser and page caches,
+      // Asset URLs end in ?ver=1.2.0.<release time>: every uploaded release busts browser and page caches,
       // so readers never get new PHP with old scripts and styles.
       $this->version .= '.' . (int) filemtime( __FILE__ );
 
@@ -458,13 +458,22 @@ if ( !class_exists( 'Corporate_Book' ) ) {
         $this->defaults[ $key ] = array_merge( $this->defaults[ $key ], $meta );
       }
       // Subscription lock: readers sign in; only subscribers read past the free preview.
-      $this->defaults['subscription_enable']          = array( 'std' => 'true', 'title' => __( 'Subscription Lock', '3d-corporate-book' ), 'desc' => __( 'Readers must sign in to read. Only subscribers read past the free preview.', '3d-corporate-book' ), 'choices' => $bool );
+      $this->defaults['subscription_enable']          = array( 'std' => 'true', 'title' => __( 'Subscription Lock', '3d-corporate-book' ), 'desc' => __( 'Everyone reads the free preview; only subscribers read the rest.', '3d-corporate-book' ), 'choices' => $bool );
       $this->defaults['subscription_url']             = array( 'std' => '', 'title' => __( 'Subscribe Page Link', '3d-corporate-book' ), 'desc' => __( 'Link to your subscription page, shown when the preview ends.', '3d-corporate-book' ) . ' ' . __( 'Leave empty to use the Subscription page the plugin creates.', '3d-corporate-book' ), 'type' => 'url' );
       $this->defaults['subscription_preview_percent'] = array( 'std' => 10, 'title' => __( 'Free Preview (%)', '3d-corporate-book' ), 'type' => 'number', 'attr' => array( 'min' => '1', 'max' => '100' ) );
+      $this->defaults['subscription_preview_member']  = array( 'std' => '', 'title' => __( 'Free Preview After Sign In (%)', '3d-corporate-book' ), 'desc' => __( 'Optional reason to create a free account: signed-in readers without a subscription read this much of each book, for example 20. Empty = the same as guests.', '3d-corporate-book' ), 'type' => 'number', 'attr' => array( 'min' => '0', 'max' => '100' ) );
+      $this->defaults['subscription_free_days']       = array( 'std' => 0, 'title' => __( 'New Magazines Are Free For (days)', '3d-corporate-book' ), 'desc' => __( 'Every new magazine is free to read in full, without signing in, for this many days, counted from the day it is published. Then it locks by itself. 7 = the first 7 days, 0 = off. A magazine can have its own rule in its Book tab.', '3d-corporate-book' ), 'type' => 'number', 'attr' => array( 'min' => '0', 'max' => '365' ) );
       $this->defaults['subscription_roles']           = array( 'std' => '', 'title' => __( 'Subscriber Roles', '3d-corporate-book' ), 'desc' => __( 'Comma separated roles that count as subscribed, set by your membership plugin, e.g. cb_member.', '3d-corporate-book' ), 'type' => 'text' );
       $this->defaults['subscription_login_shortcode'] = array( 'std' => '', 'title' => __( 'Social Login Shortcode', '3d-corporate-book' ), 'desc' => __( 'Shortcode of your social login plugin (Google, LinkedIn), e.g. [nextend_social_login]', '3d-corporate-book' ), 'type' => 'text' );
-      $this->defaults['subscription']                 = array( 'std' => 'default', 'title' => __( 'Subscription', '3d-corporate-book' ), 'desc' => __( 'Required always locks this book, Free never does. Free until a date: everyone reads it in full until the last free day, then the Subscription tab setting applies again.', '3d-corporate-book' ), 'choices' => array( 'default' => __( 'Use Subscription tab setting', '3d-corporate-book' ), 'required' => __( 'Required', '3d-corporate-book' ), 'free' => __( 'Free', '3d-corporate-book' ), 'until' => __( 'Free until a date', '3d-corporate-book' ) ) );
-      $this->defaults['free_until']                   = array( 'std' => '', 'title' => __( 'Last Free Day', '3d-corporate-book' ), 'desc' => __( 'With "Free until a date": everyone reads this book free until the end of this day.', '3d-corporate-book' ), 'type' => 'date' );
+      $this->defaults['subscription']                 = array( 'std' => 'default', 'title' => __( 'Who Can Read It', '3d-corporate-book' ), 'desc' => __( 'The line below shows what readers get right now.', '3d-corporate-book' ), 'choices' => array(
+          'default'  => __( 'Use the rule in Global Settings > Subscription', '3d-corporate-book' ),
+          'days'     => __( 'Free for the first days after publishing, then subscribers only', '3d-corporate-book' ),
+          'until'    => __( 'Free until a date, then subscribers only', '3d-corporate-book' ),
+          'required' => __( 'Subscribers only, from the start', '3d-corporate-book' ),
+          'free'     => __( 'Free for everyone, always', '3d-corporate-book' ),
+      ) );
+      $this->defaults['free_days']                    = array( 'std' => 7, 'title' => __( 'Free Days', '3d-corporate-book' ), 'desc' => __( 'Counted from the publish date; the publish day is day 1. Then it locks by itself.', '3d-corporate-book' ), 'type' => 'number', 'attr' => array( 'min' => '1', 'max' => '365' ), 'condition' => 'corporate_book_subscription:is(days)', 'class' => 'hide-on-fail' );
+      $this->defaults['free_until']                   = array( 'std' => '', 'title' => __( 'Last Free Day', '3d-corporate-book' ), 'desc' => __( 'Everyone reads this book free until the end of this day.', '3d-corporate-book' ), 'type' => 'date', 'condition' => 'corporate_book_subscription:is(until)', 'class' => 'hide-on-fail' );
       $this->defaults['subscription_free_until']      = array( 'std' => '', 'title' => __( 'Everyone Reads Free Until', '3d-corporate-book' ), 'desc' => __( 'Optional promotion: every book is free to read in full, without signing in, until the end of this day. Leave empty for none.', '3d-corporate-book' ), 'type' => 'date' );
       $this->defaults['text_sign_in']                 = __( 'Sign in', '3d-corporate-book' );
       $this->defaults['text_subscribe']               = __( 'Subscribe to read the full book', '3d-corporate-book' );
@@ -489,7 +498,7 @@ if ( !class_exists( 'Corporate_Book' ) ) {
       $this->defaults['desk_tilt']         = array( 'std' => 'false', 'title' => __( 'Tilted on a Desk', '3d-corporate-book' ), 'desc' => __( '3D only. The book leans back and to the side in perspective, like it is lying on a table. Off: the book faces the reader straight on.', '3d-corporate-book' ), 'choices' => $bool );
       $this->defaults['desk_tilt_back']    = array( 'std' => 10, 'title' => __( 'Lean Back (degrees)', '3d-corporate-book' ), 'desc' => __( '0 to 30. Used when Tilted on a Desk is on.', '3d-corporate-book' ) );
       $this->defaults['desk_tilt_side']    = array( 'std' => -6, 'title' => __( 'Turn to the Side (degrees)', '3d-corporate-book' ), 'desc' => __( '-20 to 20. Negative turns left, positive turns right.', '3d-corporate-book' ) );
-      $this->defaults['site_header'] = array( 'std' => 'true', 'title' => __( 'Site Header Bar', '3d-corporate-book' ), 'desc' => __( 'A bar at the top of every page with All Books, Subscription, Cart, My Account and a book search. Turn off if your theme menu already has these links.', '3d-corporate-book' ), 'choices' => $bool );
+      $this->defaults['site_header'] = array( 'std' => 'true', 'title' => __( 'Site Header Bar', '3d-corporate-book' ), 'desc' => __( 'A bar at the top of every page with All Magazines, Subscription, Cart and My Account. Turn off if your theme menu already has these links.', '3d-corporate-book' ), 'choices' => $bool );
       $this->defaults['delete_data'] = array( 'std' => 'false', 'title' => __( 'Delete Settings on Uninstall', '3d-corporate-book' ), 'desc' => __( 'Off (recommended): settings, pages and the reader role stay when you delete the plugin, so uploading a new version keeps everything. On: deleting the plugin removes them.', '3d-corporate-book' ), 'choices' => $bool );
       $this->defaults['desk_scene'] = array( 'std' => 'false', 'title' => __( 'Reading Desk', '3d-corporate-book' ), 'desc' => __( 'Shows embedded books on a wooden desk with a lamp, a cup of coffee, a pen and glasses. Readers can switch the lamp on and off.', '3d-corporate-book' ), 'choices' => $bool );
       // Print copies: Global Settings > Shipping & Selling.
@@ -535,7 +544,7 @@ if ( !class_exists( 'Corporate_Book' ) ) {
       $this->defaults['tilt_left']     = array( 'std' => 0, 'title' => __( '3D Tilt Left', '3d-corporate-book' ), 'desc' => __( 'Degrees the 3D book turns to the left.', '3d-corporate-book' ), 'type' => 'number', 'attr' => array( 'step' => 'any' ) );
       $this->defaults['page_rotation'] = array( 'std' => '0', 'title' => __( 'PDF Page Rotation', '3d-corporate-book' ), 'choices' => array( '0' => '0', '90' => '90', '180' => '180', '270' => '270' ) );
       $this->defaults['shelf_image']   = array( 'std' => '', 'title' => __( 'Book Shelf Image', '3d-corporate-book' ), 'desc' => __( 'Optional shelf picture for [corporate_book books="all" shelf="true"].', '3d-corporate-book' ), 'type' => 'upload', 'placeholder' => __( 'Select an image', '3d-corporate-book' ), 'button-text' => __( 'Select Image', '3d-corporate-book' ) );
-      $this->defaults['post_urls']     = array( 'std' => 'true', 'title' => __( 'Book Post URLs', '3d-corporate-book' ), 'desc' => __( 'Gives every book its own page at /corporate-book/book-name/.', '3d-corporate-book' ), 'choices' => $bool );
+      $this->defaults['post_urls']     = array( 'std' => 'true', 'title' => __( 'Book Post URLs', '3d-corporate-book' ), 'desc' => __( 'Gives every book its own page at /business-magazine/book-name/.', '3d-corporate-book' ), 'choices' => $bool );
 
 
 
@@ -553,6 +562,14 @@ if ( !class_exists( 'Corporate_Book' ) ) {
 
       // Load global components.
       $this->init_global();
+
+      // After an update (new files, no activation): fresh addresses and no old pages left in the caches.
+      if ( get_option( 'corporate_book_version' ) !== $this->version && ! get_transient( 'cb_updated' ) ) {
+        set_transient( 'cb_updated', 1, HOUR_IN_SECONDS ); // servers that share a site can disagree on file times
+        update_option( 'corporate_book_version', $this->version );
+        update_option( 'corporate_book_flush_rules', 1 );
+        add_action( 'wp_loaded', array( __CLASS__, 'purge_caches' ) );
+      }
 
     }
 
@@ -611,6 +628,7 @@ if ( !class_exists( 'Corporate_Book' ) ) {
       include_once dirname( __FILE__ ) . '/inc/tools.php';
       include_once dirname( __FILE__ ) . '/inc/reader.php';
       include_once dirname( __FILE__ ) . '/inc/readers.php';
+      include_once dirname( __FILE__ ) . '/inc/view-as.php'; // last: it can switch this page view to a guest
 
     }
 
@@ -766,6 +784,13 @@ if ( !class_exists( 'Corporate_Book' ) ) {
 
     }
 
+    /** A book's own access rule: default, days, until, required or free. */
+    public function access_mode( $book_id ) {
+      $data = get_post_meta( $book_id, '_corporate_book_data', true );
+      $mode = is_array( $data ) && isset( $data['subscription'] ) ? $data['subscription'] : 'default';
+      return in_array( $mode, array( 'days', 'until', 'required', 'free' ), true ) ? $mode : 'default';
+    }
+
     /**
      * Whether a book is behind the subscription lock: the book's own setting first, then the global one.
      *
@@ -774,32 +799,50 @@ if ( !class_exists( 'Corporate_Book' ) ) {
      * @return bool
      */
     public function book_is_locked( $book_id, $ignore_free_days = false ) {
-      $data = get_post_meta( $book_id, '_corporate_book_data', true );
-      $mode = is_array( $data ) && isset( $data['subscription'] ) ? $data['subscription'] : 'global';
+      $mode = $this->access_mode( $book_id );
       if ( 'free' === $mode || ( ! $ignore_free_days && '' !== $this->free_until( $book_id ) ) ) {
         return false;
       }
       return 'required' === $mode || 'true' === $this->get_config( 'subscription_enable' );
     }
 
+    /** Whether a book gets a "Free" tag: everyone can read all of it now, while others need a subscription. */
+    public function is_free( $book_id ) {
+      return ! $this->book_is_locked( $book_id ) && ( 'true' === $this->get_config( 'subscription_enable' ) || 'free' === $this->access_mode( $book_id ) || '' !== $this->free_until( $book_id ) );
+    }
+
     /**
      * Last day (YYYY-MM-DD, site time) a book is free for everyone, or '' when it is not free for a limited time now:
-     * the book's own "Free until a date" or the site-wide promotion, whichever ends later.
+     * the site-wide promotion, the book's own last free day, or its first days after publishing, whichever ends later.
      *
-     * @param int $book_id Book post ID.
+     * @param int  $book_id Book post ID.
+     * @param bool $past    Also answer when that day is over.
      *
      * @return string
      */
-    public function free_until( $book_id ) {
+    public function free_until( $book_id, $past = false ) {
       $data  = get_post_meta( $book_id, '_corporate_book_data', true );
+      $data  = is_array( $data ) ? $data : array();
+      $mode  = $this->access_mode( $book_id );
       $dates = array( (string) $this->get_config( 'subscription_free_until' ) );
-      if ( is_array( $data ) && isset( $data['subscription'], $data['free_until'] ) && 'until' === $data['subscription'] ) {
+      // A date typed in the book counts even when the choice above it was left alone.
+      if ( isset( $data['free_until'] ) && in_array( $mode, array( 'default', 'until' ), true ) ) {
         $dates[] = (string) $data['free_until'];
+      }
+      $days = 0;
+      if ( 'days' === $mode ) {
+        $days = isset( $data['free_days'] ) && (int) $data['free_days'] > 0 ? (int) $data['free_days'] : 7;
+      } elseif ( 'default' === $mode ) {
+        $days = (int) $this->get_config( 'subscription_free_days' );
+      }
+      if ( $days > 0 && 'publish' === get_post_status( $book_id ) ) {
+        // Whole days in the site's time zone; the publish day is day 1.
+        $dates[] = gmdate( 'Y-m-d', strtotime( get_post_time( 'Y-m-d', false, $book_id ) . ' +' . ( $days - 1 ) . ' days UTC' ) );
       }
       $today = wp_date( 'Y-m-d' );
       $last  = '';
       foreach ( $dates as $date ) {
-        if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) && $date >= $today && $date > $last ) {
+        if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) && ( $past || $date >= $today ) && $date > $last ) {
           $last = $date;
         }
       }
@@ -845,14 +888,20 @@ if ( !class_exists( 'Corporate_Book' ) ) {
     }
 
     /**
-     * Number of free preview pages for a book of $total pages (at least 1).
+     * Number of free preview pages for a book of $total pages (at least 1). A free account can open more of them.
      *
-     * @param int $total Page count.
+     * @param int       $total     Page count.
+     * @param bool|null $signed_in For a signed-in reader; null = whoever is reading now.
      *
      * @return int
      */
-    public function preview_pages( $total ) {
-      return max( 1, (int) ceil( $total * (int) $this->get_config( 'subscription_preview_percent' ) / 100 ) );
+    public function preview_pages( $total, $signed_in = null ) {
+      $percent   = (int) $this->get_config( 'subscription_preview_percent' );
+      $signed_in = null === $signed_in ? is_user_logged_in() : $signed_in;
+      if ( $signed_in ) {
+        $percent = max( $percent, (int) $this->get_config( 'subscription_preview_member' ) );
+      }
+      return max( 1, min( max( 1, (int) $total ), (int) ceil( $total * $percent / 100 ) ) );
     }
 
     /**
@@ -865,25 +914,64 @@ if ( !class_exists( 'Corporate_Book' ) ) {
           'title'   => $this->get_translate( 'text_locked' ),
           'text'    => $this->get_translate( 'text_subscribe' ),
           'back'    => __( 'Back to preview', '3d-corporate-book' ),
-          /* translators: %d: page number */
-          'from'    => __( 'Read the free preview from page %d', '3d-corporate-book' ),
+          /* translators: 1: first free page, 2: last free page, 3: all pages */
+          'pages'   => __( 'Free preview: pages %1$d to %2$d of %3$d', '3d-corporate-book' ),
           // Sign-in and sign-up forms for guests; plans or the subscribe link for signed-in readers.
           'account' => Corporate_Book_Account::box(),
       );
     }
 
     /**
-     * Stops browsers and page caches from storing pages with locked books, which differ per reader.
+     * Stops browsers and page caches from storing pages with books, which differ per reader and per day.
      */
     public function no_cache_locked_pages() {
-      $post = get_queried_object();
-      $books = $post instanceof WP_Post && ( 'corporate_book' === $post->post_type || has_shortcode( $post->post_content, 'corporate_book' ) || has_shortcode( $post->post_content, 'corporate_book_library' ) || has_shortcode( $post->post_content, 'corporate_book_profile' ) );
+      $post  = get_queried_object();
+      $books = $post instanceof WP_Post && ( 'corporate_book' === $post->post_type || false !== strpos( $post->post_content, '[corporate_book' ) );
       if ( $books || is_post_type_archive( 'corporate_book' ) ) {
+        self::no_cache();
+      }
+    }
+
+    /**
+     * Marks this answer as never to be cached: for cache plugins, for LiteSpeed servers (which ignore the usual
+     * header) and for CDNs. The shortcodes call it too, so books placed with a page builder are covered.
+     */
+    public static function no_cache() {
+      if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+        define( 'DONOTCACHEPAGE', true );
+      }
+      do_action( 'litespeed_control_set_nocache', 'corporate book' );
+      if ( ! headers_sent() ) {
         nocache_headers();
-        if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-          define( 'DONOTCACHEPAGE', true );
+        header( 'X-LiteSpeed-Cache-Control: no-cache' );
+        header( 'CDN-Cache-Control: no-store' );
+      }
+    }
+
+    /** Empties page caches after a change that decides what readers see, or readers keep getting the old pages. */
+    public static function purge_caches() {
+      do_action( 'litespeed_purge_all', 'Corporate Book' );
+      if ( ! defined( 'LSCWP_V' ) && ! headers_sent() ) {
+        header( 'X-LiteSpeed-Purge: *' );
+      }
+      foreach ( array( 'rocket_clean_domain', 'wp_cache_clear_cache', 'w3tc_flush_posts', 'sg_cachepress_purge_cache' ) as $purge ) {
+        if ( function_exists( $purge ) ) {
+          $purge();
         }
       }
+    }
+
+    /**
+     * The visitor's address, to count attempts. Behind a CDN or proxy every visitor arrives from the proxy's address,
+     * so the address it passes on is added; never used to give access.
+     */
+    public static function client_ip() {
+      $ip = '';
+      foreach ( array( 'REMOTE_ADDR', 'HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP', 'HTTP_X_FORWARDED_FOR' ) as $key ) {
+        $part = isset( $_SERVER[ $key ] ) ? trim( strtok( sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) ), ',' ) ) : '';
+        $ip  .= filter_var( $part, FILTER_VALIDATE_IP ) ? '|' . $part : '';
+      }
+      return $ip;
     }
 
     public function get_global_config( $key ) {
@@ -1107,6 +1195,8 @@ if ( !class_exists( 'Corporate_Book' ) ) {
   // Sites that already have rewrite rules saved need them rebuilt, or book pages give 404.
   register_activation_hook( __FILE__, function () {
     update_option( 'corporate_book_flush_rules', 1 );
+    // Pages cached while the plugin was off show the bare shortcodes.
+    Corporate_Book::purge_caches();
   } );
 
   //Load the Corporate Book Plugin Class

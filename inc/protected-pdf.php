@@ -113,7 +113,7 @@ class Corporate_Book_Protected_PDF {
     $book_id = absint( wp_unslash( $_GET[ self::QUERY ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
     $book    = get_post( $book_id );
     $base    = Corporate_Book::get_instance();
-    nocache_headers();
+    Corporate_Book::no_cache();
     // "Books you've read": counted here too, so it works without the page scripts (caching or script-optimizer plugins).
     if ( $book && 'corporate_book' === $book->post_type && get_current_user_id() && class_exists( 'Corporate_Book_Reader' ) ) {
       Corporate_Book_Reader::seen( get_current_user_id(), $book_id );
@@ -127,7 +127,7 @@ class Corporate_Book_Protected_PDF {
       if ( $total > 0 ) {
         $start = min( $total, max( 1, absint( $_GET['start'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         // One free window per reader and book: later requests get the first window again.
-        $start = min( $total, Corporate_Book_Window::reader_start( $book_id, $start ) );
+        $start = min( $total, Corporate_Book_Window::reader_start( $book_id, $start, true ) );
         $note  = __( 'Subscribe to read this page', '3d-corporate-book' );
         // The placeholder text is drawn with a built-in PDF font, which only has Latin letters.
         $note  = preg_match( '/^[\x20-\x7E]+$/', $note ) ? $note : 'Subscribe to read this page';
@@ -187,9 +187,10 @@ class Corporate_Book_Protected_PDF {
     $file = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
     fseek( $file, $start );
     for ( $left = $end - $start + 1; $left > 0 && ! feof( $file ); ) {
-      $chunk = fread( $file, min( 8192, $left ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
+      $chunk = fread( $file, min( 65536, $left ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
       echo $chunk; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- binary PDF bytes.
       $left -= strlen( $chunk );
+      flush(); // send as it is read: a server that collects the whole answer first can run out of memory
     }
     fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
   }
