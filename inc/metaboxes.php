@@ -282,7 +282,7 @@ class Corporate_Book_Meta_boxes {
     echo '<div class="df-box cb-access-now"><div class="df-label"><label>' . esc_html__( 'Right now', '3d-corporate-book' ) . '</label></div><div class="df-option"><strong>' . esc_html( Corporate_Book_Post_Type::access_status( $post->ID ) ) . '</strong>'
       . ( $more ? '<br>' . esc_html( $more ) : '' )
       . ( 'publish' === $post->post_status ? ' <a href="' . esc_url( Corporate_Book_View_As::url( 'guest', get_permalink( $post ) ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'See it as a guest', '3d-corporate-book' ) . '</a>' : '' )
-      . '</div><div class="df-desc">' . esc_html__( 'Updates when you save the book.', '3d-corporate-book' ) . '</div></div>'
+      . '<div class="df-desc">' . esc_html__( 'Updates when you save the book.', '3d-corporate-book' ) . '</div></div></div>'
       . ( $bad ? '<p class="cb-no-preview notice notice-error inline">' . esc_html( $bad ) . '</p>' : '' );
   }
 

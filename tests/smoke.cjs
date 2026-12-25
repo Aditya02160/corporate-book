@@ -1025,7 +1025,7 @@ PARTS.access = async ({ browser, page, check, saveSettings, reloadUntil, visit, 
   check(/Payment successful/.test(told) && await guest.evaluate(() => (window.cbAsked || {}).amount) === 399900, `Subscribe on the magazine page takes the chosen plan (${told.slice(0, 60)})`);
   let member = '';
   for (let i = 0; i < 10 && !/You are subscribed/.test(member); i++) { await guest.waitForTimeout(700); await guest.goto(shut.url).catch(() => {}); member = await guest.content(); }
-  check(/You are subscribed/.test(member) && !/cb-ed-subscribe/.test(member) && !locked(member), 'subscribers read it all and are not asked to buy again');
+  check(/You are subscribed/.test(member) && await guest.$('.cb-ed-subscribe') === null && !locked(member), 'subscribers read it all and are not asked to buy again');
 
   // Books you've read lead back to the page.
   await guest.click('.cb-ed-cover .cb-cover').catch(() => {});
@@ -1039,24 +1039,20 @@ PARTS.access = async ({ browser, page, check, saveSettings, reloadUntil, visit, 
   await guest.waitForTimeout(1500);
   s = await popup(guest).catch(() => null) || {};
   check(s.page >= 13 && s.page <= 15 && !s.lock, `"Continue reading" opens the magazine where the reader stopped (${back.slice(-14)} ${JSON.stringify(s)})`);
-  // A gift needs an address.
-  await guest.goto(`${BASE}/?pagename=subscription`);
-  if (await guest.$('.cb-gift-check')) {
-    await guest.check('.cb-gift-check');
-    await guest.evaluate(() => { window.cbAsked = null; });
-    await guest.click('.cb-plan').catch(() => {});
-    await guest.waitForTimeout(1200);
-    check(/email address of the person/.test(await guest.$$eval('.cb-account-message', (m) => m.map((x) => x.textContent).join(' ')).catch(() => '')) && await guest.evaluate(() => !window.cbAsked), 'a gift without an email address is not charged');
-  } else {
-    check(false, 'the Subscription page offers gifts');
-  }
   await guest.context().close();
 
   // An order that costs nothing.
   await saveSettings({ print_coupons: 'FREE100 | 100%', print_ship_mode: 'free', subscription_preview_member: '' });
   const print = await make('Printed Issue', { fields: { print_sell: 'true', print_price: '100', print_stock: '4' } });
   const m = await visit('member');
+  const asked = [];
+  m.p.on('request', (q) => { if ((q.postData() || '').includes('corporate_book_order')) asked.push(1); });
   await m.p.goto(`${BASE}/?pagename=subscription`);
+  // A gift needs an address: without one nobody is charged.
+  await m.p.check('.cb-gift-check').catch(() => {});
+  await m.p.click('.cb-plan-card .cb-plan').catch(() => {});
+  await m.p.waitForTimeout(1200);
+  check(/email address of the person/.test(await m.p.$$eval('.cb-account-message', (e) => e.map((x) => x.textContent).join(' ')).catch(() => '')) && asked.length === 0, `a gift without an email address is not charged (${asked.length})`);
   for (let i = 0; i < 8 && !(await m.p.$(`.cb-add-cart[data-book="${print.id}"]`)); i++) { await m.p.waitForTimeout(700); await m.p.goto(`${BASE}/?pagename=subscription`); }
   await m.p.click(`.cb-add-cart[data-book="${print.id}"]`).catch(() => {});
   await m.p.goto(`${BASE}/?pagename=cart`);
@@ -1220,7 +1216,7 @@ async function runPart() {
   }
 }
 
-// Every part has its own site, so they can run side by side: at most three, to leave the computer some room.
+// Every part has its own site, so they can run side by side: one per two processors, or pages start to time out.
 async function runAll() {
   const started = Date.now();
   const waiting = [...NAMES].sort((a, b) => ['reading', 'shop', 'accounts', 'access'].indexOf(a) - ['reading', 'shop', 'accounts', 'access'].indexOf(b));
@@ -1239,7 +1235,7 @@ async function runAll() {
       console.log(`== ${name}\n${out}`);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(3, Math.max(1, os.cpus().length - 1)) }, worker));
+  await Promise.all(Array.from({ length: Math.max(1, Math.floor(os.cpus().length / 2)) }, worker));
   console.log(`== ${totals.PASS} passed, ${totals.FAIL} failed in ${Math.round((Date.now() - started) / 60000)} minutes`);
   process.exit(totals.FAIL ? 1 : 0);
 }
