@@ -197,6 +197,7 @@ Developers can change who counts as subscribed with the `corporate_book_user_is_
 * Fixed: scripts in a book's custom HTML stopped working with block themes.
 * Fixed: books set to always free had no Free tag.
 * Fixed: old copies of pages stayed in LiteSpeed and CDN caches after an update or after switching the plugin on.
+* Fixed: after a book was locked, a CDN could go on sending the copy of the PDF it had kept.
 * Fixed: a payment confirmed twice at the same moment counted twice; auto-renew stopped adding days after about 20 payments; a partial refund ended access.
 * Fixed: orders that a coupon makes free could not be placed; coupon and subscription days now follow the site's time zone.
 * Fixed: forms on a page kept by a cache, or in an old tab, failed with "Something went wrong".

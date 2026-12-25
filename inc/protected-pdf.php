@@ -29,7 +29,12 @@ class Corporate_Book_Protected_PDF {
     self::$instance = $this;
     add_action( 'init', array( $this, 'serve' ), 20 );
     // After save_meta_boxes() (save_post, priority 10) has stored the book settings.
-    add_action( 'save_post', array( $this, 'protect' ), 20 );
+    add_action( 'save_post', function ( $post_id ) {
+      // A CDN may keep its copy of a public PDF for a year: once the file is moved, the old address must stop working there too.
+      if ( $this->protect( $post_id ) ) {
+        Corporate_Book::purge_caches();
+      }
+    }, 20 );
   }
 
   /**
@@ -199,29 +204,31 @@ class Corporate_Book_Protected_PDF {
    * Moves a locked book's PDF out of the public uploads into the protected folder.
    *
    * @param int $post_id Saved post ID.
+   *
+   * @return bool Whether the file was moved now.
    */
   public function protect( $post_id ) {
     if ( wp_is_post_revision( $post_id ) || 'corporate_book' !== get_post_type( $post_id )
          || ! Corporate_Book::get_instance()->book_is_locked( $post_id, true ) ) { // free days end, so protect the file anyway
-      return;
+      return false;
     }
     $path    = self::local_path( $post_id );
     $uploads = wp_get_upload_dir();
     $dir     = $uploads['basedir'] . '/' . self::DIR;
     if ( '' === $path || ! $this->prepare_dir( $dir ) || 0 === strpos( $path, realpath( $dir ) . DIRECTORY_SEPARATOR ) ) {
-      return;
+      return false;
     }
     $data       = get_post_meta( $post_id, '_corporate_book_data', true );
     $attachment = attachment_url_to_postid( $data['pdf_source'] );
     // Only move files the saving user may manage: their own attachments, or any file for admins.
     if ( $attachment ? ! current_user_can( 'edit_post', $attachment ) : ! current_user_can( 'manage_options' ) ) {
-      return;
+      return false;
     }
     // A random prefix keeps the file unguessable on servers that ignore .htaccess (nginx).
     $name   = wp_generate_password( 20, false ) . '-' . sanitize_file_name( basename( $path ) );
     $target = $dir . '/' . $name;
     if ( ! rename( $path, $target ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
-      return;
+      return false;
     }
     if ( $attachment ) {
       update_attached_file( $attachment, $target );
@@ -237,6 +244,7 @@ class Corporate_Book_Protected_PDF {
         update_post_meta( $other, '_corporate_book_data', array( 'pdf_source' => $data['pdf_source'] ) + $their );
       }
     }
+    return true;
   }
 
   /** Data of the published books that have a PDF: book ID => data. */

@@ -944,11 +944,13 @@ PARTS.access = async ({ browser, page, check, saveSettings, reloadUntil, visit, 
   // Two magazines from one PDF: protecting the first moves the file, and the second must keep its pages.
   const twinA = await make('Twin A', { age: '40', pdf: 'twins.pdf' });
   const twinB = await make('Twin B', { age: '40', pdf: 'twins.pdf' });
+  const saving = page.waitForResponse((x) => x.request().method() === 'POST' && /wp-admin\/post\.php/.test(x.url()));
   await page.goto(await editLink('Twin A'));
   await Promise.all([page.waitForNavigation(), page.evaluate(() => document.querySelector('#publish').click())]);
   const twin = await read(`${BASE}/?corporate_book_pdf=${twinB.id}&start=1`, (b, x) => x.status === 200 && b.includes('(Page 1)'));
   const moved = await read(`${BASE}/wp-content/uploads/cb-test/twins.pdf`, (b, x) => x.status === 404);
   check(moved.res.status === 404 && twin.res.status === 200 && (await fetch(`${BASE}/?corporate_book_pdf=${twinA.id}&start=1`)).status === 200, `two magazines can use one PDF (${moved.res.status} ${twin.res.status})`);
+  check((await saving).headers()['x-litespeed-purge'] === '*', 'locking a public PDF empties the caches, or a CDN goes on sending its own copy');
 
   // Unpublished books.
   for (const status of ['pending', 'future', 'trash', 'draft']) {
