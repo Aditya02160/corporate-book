@@ -192,6 +192,14 @@ class Corporate_Book_Post_Type {
         exit;
       }
     } );
+    // Block themes: WordPress "smartens" the finished page and takes "a < b && c > d" in a script for a tag, so && becomes
+    // &#038;&#038; and the editor's own script under the edition stops working. Off on book pages.
+    add_action( 'template_redirect', function () {
+      if ( is_singular( 'corporate_book' ) ) {
+        add_filter( 'run_wptexturize', '__return_false' );
+        wptexturize( 'x', true ); // the answer is remembered from the first call: ask again
+      }
+    } );
     // In post lists (latest posts, archives, search) a book shows its cover card.
     add_filter( 'get_the_excerpt', array( $this, 'book_list_card' ), 20, 2 );
     add_filter( 'has_post_thumbnail', array( $this, 'book_has_thumbnail' ), 10, 2 );

@@ -931,6 +931,16 @@ PARTS.access = async ({ browser, page, check, saveSettings, reloadUntil, visit, 
   const list = await page.$$eval('td.cb_access', (t) => t.map((x) => x.textContent)).catch(() => []);
   check(list.some((t) => /Free for everyone until/.test(t)) && list.some((t) => /Subscribers only/.test(t)), 'the book list has a "Who can read it now" column');
 
+  // The editor's own HTML and script under a magazine arrive as written (block themes rewrote && in scripts).
+  const custom = await make('Custom Issue', { age: '40', fields: { custom_html: '<div id="own">Own block</div><script>var n = 0; for (var i = 0; i < 3 && n >= 0; i++) { n++; } if (n > 2 && document.getElementById("own")) { window.ownScript = "ran " + n; }</script>' } });
+  const cp = await (await browser.newContext()).newPage();
+  const cpErrors = [];
+  cp.on('pageerror', (e) => cpErrors.push(e.message));
+  for (let i = 0; i < 8 && !(await cp.$('#own')); i++) { await cp.waitForTimeout(500); await cp.goto(custom.url); }
+  const ran = await cp.evaluate(() => window.ownScript).catch(() => '');
+  check(ran === 'ran 3' && cpErrors.length === 0, `custom HTML under a magazine keeps its script working (${ran} ${cpErrors.join(' | ')})`);
+  await cp.context().close();
+
   // Two magazines from one PDF: protecting the first moves the file, and the second must keep its pages.
   const twinA = await make('Twin A', { age: '40', pdf: 'twins.pdf' });
   const twinB = await make('Twin B', { age: '40', pdf: 'twins.pdf' });

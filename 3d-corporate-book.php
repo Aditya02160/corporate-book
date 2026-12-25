@@ -751,7 +751,7 @@ if ( !class_exists( 'Corporate_Book' ) ) {
       ?>
         <script data-cfasync="false" data-no-optimize="1" data-no-defer="1">
             window.corporateBookLocation = '<?php echo esc_url(plugins_url( 'assets/', __FILE__ ));?>';
-            window.corporateBookWPGlobal = <?php echo json_encode( $data );?>;
+            window.corporateBookWPGlobal = <?php echo wp_json_encode( $data, JSON_HEX_TAG | JSON_HEX_AMP );?>;
             // Hybrid: 3D on computers, 2D on phones.
             (function (m) { var s = [window.corporateBookWPGlobal]; for (var k in window) { if (k.indexOf('option_') === 0 && window[k]) { s.push(window[k]); } } s.forEach(function (o) { if (o.webgl === 'hybrid') { o.webgl = m ? 'false' : 'true'; } }); })(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
         </script>

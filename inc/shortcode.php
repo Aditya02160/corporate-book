@@ -576,7 +576,8 @@ class Corporate_Book_ShortCode {
         $post_data['cbShare'] = 1;
       }
       /*Normally this occurs only when a valid post id is added*/
-      $code = 'window.option_' . esc_js($id) . ' = ' . json_encode( $post_data ) . ';'
+      // JSON without < > and &: nothing in the script for WordPress or cache plugins to rewrite.
+      $code = 'window.option_' . esc_js($id) . ' = ' . wp_json_encode( $post_data, JSON_HEX_TAG | JSON_HEX_AMP ) . ';'
         // Free preview from any page: the window starts at the page in the link (#cbstart-10 or a share link ending in /10/).
         . '(function(o){var w=o.cbLock&&o.cbLock.window;if(!w){return;}if(w.fixed){o.openPage=w.start;return;}var m=(location.hash||"").match(/(\\d+)\\/?$/),s=m?Math.min(Math.max(parseInt(m[1],10),1),w.total):1;w.start=s;o.openPage=s;o.source=o.source.replace(/([?&]start=)\\d+/,"$1"+s);})(window.option_' . esc_js( $id ) . ');'
         . ' if(window.CORPORATE_BOOK && window.CORPORATE_BOOK.parseBooks){window.CORPORATE_BOOK.parseBooks();}';
