@@ -1,6 +1,6 @@
 // Smoke test: boots throwaway WordPress sites (Playground) with this plugin mounted and checks the main flows.
 // Run from the repo root: node tests/smoke.cjs            every part, side by side (first run downloads WordPress)
-//                         node tests/smoke.cjs access     one part: reading, accounts, shop or access
+//                         node tests/smoke.cjs access     one part: reading, accounts, shop, access or book3d
 const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
 
 // CORPORATE_BOOK_DIR tests another copy of the plugin, e.g. the unpacked release zip.
 const ROOT = process.env.CORPORATE_BOOK_DIR || path.resolve(__dirname, '..');
-const NAMES = ['reading', 'accounts', 'shop', 'access'];
+const NAMES = ['reading', 'accounts', 'shop', 'access', 'book3d'];
 const PART = process.argv[2] || '';
 const PORT = 9400 + Math.max(0, NAMES.indexOf(PART));
 // The live site's PHP version; CB_PHP=8.3 tests another one.
@@ -45,6 +45,26 @@ async function waitFor(ready, ms) {
   }
   throw new Error('WordPress did not start in time');
 }
+
+// A magazine of its own for a check, open to everyone or not.
+const make = async (title, data = {}) => {
+  const form = new URLSearchParams({ action: 'cb_test_book', title, ...data, fields: JSON.stringify(data.fields || {}) });
+  return (await (await fetch(`${BASE}/wp-admin/admin-ajax.php`, { method: 'POST', body: form })).json()).data;
+};
+// Another worker of the test server can answer with what was there a moment ago, so ask until it is as expected.
+const read = async (url, ready, init) => {
+  let res, body = '';
+  for (let i = 0; i < 10; i++) {
+    res = await fetch(url, init);
+    body = await res.text();
+    if (ready(body, res)) break;
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  return { res, body };
+};
+// The magazine in the pop-up: its page, whether it is locked, and the text of its bar.
+const popup = (p) => p.evaluate(() => { const b = window.CORPORATE_BOOK && window.CORPORATE_BOOK.activeLightBox; const a = b && b.app; return a && a.pageCount && a.container ? { page: a.currentPageNumber, lock: a.container.find('.cb-lock').is(':visible'), free: a.container.find('.cb-free-pages').text(), bar: a.container.find('.cb-pop-bar .cb-mark-add').length } : null; });
+const waitPopup = async (p) => { for (let i = 0; i < 80; i++) { const s = await popup(p).catch(() => null); if (s && s.bar) return s; await p.waitForTimeout(500); } return {}; };
 
 // Settings most parts start from: the lock on, a member role that counts as subscribed.
 const LOCKED = { subscription_enable: 'true', subscription_url: SUBSCRIBE_URL, subscription_preview_percent: '10', subscription_roles: 'cb_member' };
@@ -877,21 +897,6 @@ PARTS.shop = async ({ browser, page, fixtures, check, jsErrors, missingAssets, s
 // ---- Who can read what: free days, free pages, view as guest, pages kept by a cache ----
 PARTS.access = async ({ browser, page, check, saveSettings, reloadUntil, visit, editLink, field, lastMail }) => {
   await saveSettings({ ...LOCKED, subscription_url: '', razorpay_key_id: 'rzp_test_SMOKE', razorpay_key_secret: 'smokesecret', subscription_free_days: '7' });
-  const make = async (title, data = {}) => {
-    const form = new URLSearchParams({ action: 'cb_test_book', title, ...data, fields: JSON.stringify(data.fields || {}) });
-    return (await (await fetch(`${BASE}/wp-admin/admin-ajax.php`, { method: 'POST', body: form })).json()).data;
-  };
-  // Another worker of the test server can answer with what was there a moment ago, so ask until it is as expected.
-  const read = async (url, ready, init) => {
-    let res, body = '';
-    for (let i = 0; i < 10; i++) {
-      res = await fetch(url, init);
-      body = await res.text();
-      if (ready(body, res)) break;
-      await new Promise((r) => setTimeout(r, 700));
-    }
-    return { res, body };
-  };
   const locked = (b) => /"cbLock":\{/.test(b);
   const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
@@ -966,8 +971,6 @@ PARTS.access = async ({ browser, page, check, saveSettings, reloadUntil, visit, 
   check(never(r.res.headers) && never(pdf.headers), 'pages with books and their PDFs tell browsers, LiteSpeed and CDNs not to keep them');
 
   // A page link opens the magazine on its own page, at that page, with the free pages there.
-  const popup = (p) => p.evaluate(() => { const b = window.CORPORATE_BOOK && window.CORPORATE_BOOK.activeLightBox; const a = b && b.app; return a && a.pageCount && a.container ? { page: a.currentPageNumber, lock: a.container.find('.cb-lock').is(':visible'), free: a.container.find('.cb-free-pages').text(), bar: a.container.find('.cb-pop-bar .cb-mark-add').length } : null; });
-  const waitPopup = async (p) => { for (let i = 0; i < 80; i++) { const s = await popup(p).catch(() => null); if (s && s.bar) return s; await p.waitForTimeout(500); } return {}; };
   const guest = await (await browser.newContext()).newPage();
   guest.setDefaultTimeout(60000);
   const errors = [];
@@ -1053,55 +1056,6 @@ PARTS.access = async ({ browser, page, check, saveSettings, reloadUntil, visit, 
   check(s.page >= 13 && s.page <= 15 && !s.lock, `"Continue reading" opens the magazine where the reader stopped (${back.slice(-14)} ${JSON.stringify(s)})`);
   await guest.context().close();
 
-  // The hard cover keeps its own colour on every spread: as white as the paper, it seemed to vanish after a few turns.
-  const look = { realistic: 'true', paper_curl: 'true', paper_curl_amount: '5' };
-  await saveSettings(look, look).catch(() => '');
-  const hard = await make('Hard Cover', { fields: { subscription: 'free' } });
-  const hc = await (await browser.newContext()).newPage();
-  hc.setDefaultTimeout(60000);
-  await read(hard.url, (b) => /"realistic":true/.test(b) && /cb-ed-cover/.test(b));
-  for (let i = 0; i < 8 && !(await hc.evaluate(() => (window.corporateBookWPGlobal || {}).realistic).catch(() => false)); i++) await hc.goto(hard.url).catch(() => {});
-  await hc.click('.cb-ed-cover .cb-cover').catch(() => {});
-  await waitPopup(hc);
-  // What is on screen just inside the outer edge of the left and right board, and how far the page ends from the page block.
-  const boards = () => hc.evaluate(() => {
-    const v = window.CORPORATE_BOOK.activeLightBox.app.viewer;
-    if (!v.leftCover) return null;
-    v.render();
-    const gl = v.stage.renderer.domElement;
-    const copy = document.createElement('canvas');
-    copy.width = gl.width;
-    copy.height = gl.height;
-    const pen = copy.getContext('2d');
-    pen.drawImage(gl, 0, 0);
-    const colours = [v.leftCover, v.rightCover].map((board, i) => {
-      const at = new THREE.Vector3((i ? 1 : -1) * (board.width - 4), 0, board.element.position.z + board.depth / 2);
-      board.element.parent.localToWorld(at).project(v.camera);
-      return Array.from(pen.getImageData(Math.round((at.x + 1) / 2 * copy.width), Math.round((1 - at.y) / 2 * copy.height), 1, 1).data).slice(0, 3);
-    });
-    return { colours, gap: Math.round(v.leftSheetWidth + v.leftSheets.lastSlopeX) };
-  }).catch(() => null);
-  const seen = [];
-  for (const n of [3, 9, 21, 35]) {
-    await hc.evaluate((x) => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(x), n).catch(() => {});
-    await hc.waitForTimeout(3500);
-    seen.push(await boards());
-  }
-  const navy = ([r, g, b]) => b > r + 25 && r < 110 && g < 120;
-  check(seen.every((x) => x && x.colours.every(navy)), `the hard cover stays visible around the pages on every spread (${JSON.stringify(seen.map((x) => x && x.colours))})`);
-  check(seen.slice(1).every((x) => x && x.gap <= 8), `with a Curl Amount of 5 the pages lie almost flat (${seen.map((x) => x && x.gap)} px)`);
-  // A jump while the cover is still opening: the board used to stay standing in mid-air for the rest of the visit.
-  await hc.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(1)).catch(() => {});
-  await hc.waitForTimeout(3500);
-  await hc.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.next()).catch(() => {});
-  await hc.waitForTimeout(350);
-  await hc.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(25)).catch(() => {});
-  await hc.waitForTimeout(4000);
-  const jumped = await boards();
-  const rest = await hc.evaluate(() => { const v = window.CORPORATE_BOOK.activeLightBox.app.viewer; return `${v.leftCover.sheetAngle}/${v.rightCover.sheetAngle}`; }).catch(() => '');
-  check(jumped && jumped.colours.every(navy) && rest === '0/180', `a jump while the cover opens leaves it lying flat (${rest} ${JSON.stringify(jumped && jumped.colours)})`);
-  await hc.context().close();
-
   // An order that costs nothing.
   await saveSettings({ print_coupons: 'FREE100 | 100%', print_ship_mode: 'free', subscription_preview_member: '' });
   const print = await make('Printed Issue', { fields: { print_sell: 'true', print_price: '100', print_stock: '4' } });
@@ -1159,6 +1113,163 @@ PARTS.access = async ({ browser, page, check, saveSettings, reloadUntil, visit, 
   await o.waitForSelector('.cb-signout', { timeout: 20000 }).catch(() => {});
   check(first !== '' && second !== '' && first !== second && await o.$('.cb-signout') !== null, '"Send a new code" emails another code that works');
   await o.context().close();
+};
+
+// ---- The 3D book: how it looks, turns and follows the hand ----
+PARTS.book3d = async ({ browser, check, saveSettings }) => {
+  // The hard cover keeps its own colour on every spread: as white as the paper, it seemed to vanish after a few turns.
+  const look = { ...LOCKED, realistic: 'true', paper_curl: 'true', paper_curl_amount: '5', desk_scene: 'true' };
+  await saveSettings(look, look).catch(() => '');
+  const hard = await make('Hard Cover', { fields: { subscription: 'free' } });
+  const hc = await (await browser.newContext()).newPage();
+  hc.setDefaultTimeout(60000);
+  const errors = [];
+  const lost = [];
+  hc.on('pageerror', (e) => errors.push(e.message));
+  hc.on('response', (r) => { if (r.url().includes('3d-corporate-book') && r.status() >= 400) lost.push(r.url()); });
+  await read(hard.url, (b) => /"realistic":true/.test(b) && /cb-ed-cover/.test(b));
+  for (let i = 0; i < 8 && !(await hc.evaluate(() => (window.corporateBookWPGlobal || {}).realistic).catch(() => false)); i++) await hc.goto(hard.url).catch(() => {});
+  await hc.click('.cb-ed-cover .cb-cover').catch(() => {});
+  await waitPopup(hc);
+  // What is on screen just inside the outer edge of the left and right board, and how far the page ends from the page block.
+  const boards = () => hc.evaluate(() => {
+    const v = window.CORPORATE_BOOK.activeLightBox.app.viewer;
+    if (!v.leftCover) return null;
+    v.render();
+    const gl = v.stage.renderer.domElement;
+    const copy = document.createElement('canvas');
+    copy.width = gl.width;
+    copy.height = gl.height;
+    const pen = copy.getContext('2d');
+    pen.drawImage(gl, 0, 0);
+    const colours = [v.leftCover, v.rightCover].map((board, i) => {
+      const at = new THREE.Vector3((i ? 1 : -1) * (board.width - 4), 0, board.element.position.z + board.depth / 2);
+      board.element.parent.localToWorld(at).project(v.camera);
+      return Array.from(pen.getImageData(Math.round((at.x + 1) / 2 * copy.width), Math.round((1 - at.y) / 2 * copy.height), 1, 1).data).slice(0, 3);
+    });
+    const top = v.sheets.filter((x) => x.sheetAngle === 0 && x.element.visible && x.cbAt);
+    return { colours, gap: top.length ? Math.round(v.leftSheetWidth * (1 + Math.min(...top.map((x) => x.cbAt[0])))) : 0 };
+  }).catch(() => null);
+  const seen = [];
+  for (const n of [3, 9, 21, 35]) {
+    await hc.evaluate((x) => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(x), n).catch(() => {});
+    await hc.waitForTimeout(3500);
+    seen.push(await boards());
+  }
+  const navy = ([r, g, b]) => b > r + 25 && r < 110 && g < 120;
+  check(seen.every((x) => x && x.colours.every(navy)), `the hard cover stays visible around the pages on every spread (${JSON.stringify(seen.map((x) => x && x.colours))})`);
+  check(seen.slice(1).every((x) => x && x.gap <= 8), `open pages lie flat, out to their full width (${seen.map((x) => x && x.gap)} px)`);
+  // A jump while the cover is still opening: the board used to stay standing in mid-air for the rest of the visit.
+  await hc.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(1)).catch(() => {});
+  await hc.waitForTimeout(3500);
+  await hc.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.next()).catch(() => {});
+  await hc.waitForTimeout(350);
+  await hc.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(25)).catch(() => {});
+  await hc.waitForTimeout(4000);
+  const jumped = await boards();
+  const rest = await hc.evaluate(() => { const v = window.CORPORATE_BOOK.activeLightBox.app.viewer; return `${v.leftCover.sheetAngle}/${v.rightCover.sheetAngle}`; }).catch(() => '');
+  check(jumped && jumped.colours.every(navy) && rest === '0/180', `a jump while the cover opens leaves it lying flat (${rest} ${JSON.stringify(jumped && jumped.colours)})`);
+
+  // By hand: a page follows the mouse and turns; a short pull falls back; the cover is board, paper, board.
+  const spot = (side, down) => hc.evaluate(([x, y]) => { const v = window.CORPORATE_BOOK.activeLightBox.app.viewer; const r = v.parentElement[0].getBoundingClientRect(); return [r.left + v.seamPositionX + x * v.rightSheetWidth, r.top + v.seamPositionY + y * v.rightSheetHeight]; }, [side, down]);
+  const calmAt = () => hc.evaluate(() => { const a = window.CORPORATE_BOOK.activeLightBox.app; return `${a.currentPageNumber} ${a.viewer.sheets.every((x) => !x.isFlipping && (x.sheetAngle === 0 || x.sheetAngle === 180)) ? 'calm' : 'moving'}`; });
+  const drag = async (from, to) => {
+    await hc.mouse.move(...await spot(...from));
+    await hc.mouse.down();
+    await hc.mouse.move(...await spot(...to), { steps: 8 });
+    await hc.waitForTimeout(400);
+    const seenAt = await hc.evaluate(() => { const v = window.CORPORATE_BOOK.activeLightBox.app.viewer; return v.dragSheet ? Math.round(v.dragSheet.sheetAngle) : -1; });
+    await hc.mouse.up();
+    await hc.waitForTimeout(3500);
+    return seenAt;
+  };
+  await hc.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(9)).catch(() => {});
+  await hc.waitForTimeout(3500);
+  const pulled = await drag([0.9, 0.3], [0.1, 0.25]).catch((e) => e.message);
+  const turned = await calmAt().catch(() => '');
+  check(pulled > 60 && pulled < 130 && turned === '11 calm', `a page follows the mouse and turns when it is let go (${pulled} degrees, ${turned})`);
+  const little = await drag([0.9, 0.3], [0.75, 0.3]).catch((e) => e.message);
+  const stayed = await calmAt().catch(() => '');
+  check(little > 130 && little < 180 && stayed === '11 calm', `a short pull lets the page fall back (${little} degrees, ${stayed})`);
+
+  // The desk behind the pop-up.
+  const desk = () => hc.evaluate(async () => {
+    const items = [...document.querySelectorAll('.cb-desk-full, .cb-desk-full .cb-desk-item')];
+    const pictures = [...new Set(items.map((x) => (getComputedStyle(x).backgroundImage.match(/url\("([^"]+)"/) || [])[1]).filter(Boolean))];
+    const found = await Promise.all(pictures.map((u) => fetch(u).then((r) => r.ok, () => false)));
+    return `${items.length} ${pictures.length} ${found.every(Boolean)} ${document.querySelector('.df-lightbox-wrapper').classList.contains('cb-light-off') ? 'dark' : 'light'}`;
+  }).catch((e) => e.message);
+  const light = await desk();
+  await hc.click('.df-lightbox-controls .cb-desk-switch').catch(() => {});
+  const dark = await desk();
+  await hc.click('.df-lightbox-controls .cb-desk-switch').catch(() => {});
+  check(light === '6 6 true light' && dark === '6 6 true dark', `the pop-up lies on the desk, and its lamp can be switched off (${light}, ${dark})`);
+  check(errors.length === 0 && lost.length === 0, `the 3D book runs without errors and finds all its files ${errors.concat(lost).join(' | ')}`);
+  await hc.context().close();
+
+  // A finger on a phone: sideways pulls the page, up and down scrolls the web page.
+  const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
+  const ph = await phone.newPage();
+  ph.setDefaultTimeout(60000);
+  await ph.goto(hard.url);
+  await ph.tap('.cb-ed-cover .cb-cover').catch(() => {});
+  await waitPopup(ph);
+  await ph.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(9)).catch(() => {});
+  await ph.waitForTimeout(3500);
+  const cdp = await phone.newCDPSession(ph);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const start = await ph.evaluate(() => { const v = window.CORPORATE_BOOK.activeLightBox.app.viewer; const r = v.parentElement[0].getBoundingClientRect(); return { x: r.left + v.seamPositionX, y: r.top + v.seamPositionY, w: v.rightSheetWidth }; }).catch(() => null);
+  let finger = -1;
+  if (start) {
+    await touch('touchStart', start.x + start.w * 0.85, start.y);
+    for (let i = 1; i <= 8; i++) { await touch('touchMove', start.x + start.w * (0.85 - i * 0.1), start.y); await ph.waitForTimeout(40); }
+    await ph.waitForTimeout(400);
+    finger = await ph.evaluate(() => { const v = window.CORPORATE_BOOK.activeLightBox.app.viewer; return v.dragSheet ? Math.round(v.dragSheet.sheetAngle) : -1; });
+    await touch('touchEnd');
+    await ph.waitForTimeout(3500);
+  }
+  const phonePage = await ph.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.currentPageNumber).catch(() => 0);
+  check(finger > 60 && finger < 150 && phonePage > 9, `on a phone the page follows the finger, also from the arrow (${finger} degrees, page ${phonePage})`);
+  if (start) await ph.touchscreen.tap(start.x + start.w * 0.85, start.y);
+  await ph.waitForTimeout(3000);
+  const tapped = await ph.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.currentPageNumber).catch(() => 0);
+  check(tapped === phonePage + 2, `a tap on the arrow turns one page (${phonePage} to ${tapped})`);
+  await phone.close();
+
+  // Other shapes: a leaflet without a hard cover shows its first page on top; a calendar with a wire binding turns upward.
+  const open = async (url, options) => {
+    const p = await (await browser.newContext()).newPage();
+    p.setDefaultTimeout(60000);
+    p.problems = [];
+    p.on('pageerror', (e) => p.problems.push(e.message));
+    await p.addInitScript((o) => { let v; Object.defineProperty(window, 'corporateBookWPGlobal', { configurable: true, get: () => v, set: (x) => { v = Object.assign(x, o); } }); }, options);
+    await read(url, (b) => /cb-ed-cover/.test(b));
+    await p.goto(url);
+    await p.click('.cb-ed-cover .cb-cover').catch(() => {});
+    await waitPopup(p);
+    await p.waitForTimeout(2500);
+    return p;
+  };
+  const leaflet = await make('Leaflet', { pdf: 'sample.pdf', fields: { subscription: 'free' } });
+  const lf = await open(leaflet.url, {});
+  const heights = await lf.evaluate(() => {
+    const v = window.CORPORATE_BOOK.activeLightBox.app.viewer;
+    const top = (x) => { const z = x.element.geometry.attributes.position.array; let m = -1e9; for (let i = 2; i < z.length; i += 3) m = Math.max(m, z[i]); return m + x.element.position.z; };
+    const seen = v.sheets.filter((x) => x.element.visible);
+    return [seen.length, Math.round(top(seen.find((x) => x.pageNumber === 0)) - Math.max(...seen.filter((x) => x.pageNumber !== 0).map(top)))];
+  }).catch((e) => [0, e.message]);
+  check(heights[0] > 1 && heights[1] > 0 && lf.problems.length === 0, `a closed leaflet shows its first page on top (${heights}) ${lf.problems.join(' | ')}`);
+  await lf.context().close();
+  const cal = await open(hard.url, { calendarMode: true, hasSpiral: 'true' });
+  await cal.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(9)).catch(() => {});
+  await cal.waitForTimeout(3500);
+  const wire = await cal.evaluate(() => { const v = window.CORPORATE_BOOK.activeLightBox.app.viewer; const page = v.sheets.find((x) => x.sheetAngle === 180 && x.element.visible); const at = page.element.localToWorld(new THREE.Vector3(100, 0, 0)).sub(page.element.localToWorld(new THREE.Vector3())); return { top: v.cbTop, loops: v.spiral.children[0].count, down: at.y < -50 }; }).catch((e) => e.message);
+  check(wire.top === true && wire.loops > 20 && wire.down === true && cal.problems.length === 0, `a calendar with a wire binding hangs from its top edge (${JSON.stringify(wire)}) ${cal.problems.join(' | ')}`);
+  await cal.context().close();
+
+  // Covers outside the reader are 3D books too.
+  const shelf = await read(`${BASE}/?post_type=corporate_book`, (b) => /cb-3d-front/.test(b));
+  check(/class="cb-3d-edge"/.test(shelf.body) && /class="cb-3d-front"><img /.test(shelf.body), 'covers in All Magazines are 3D books');
 };
 
 async function runPart() {
@@ -1280,7 +1391,7 @@ async function runPart() {
 // Every part has its own site, so they can run side by side: one per two processors, or pages start to time out.
 async function runAll() {
   const started = Date.now();
-  const waiting = [...NAMES].sort((a, b) => ['reading', 'shop', 'accounts', 'access'].indexOf(a) - ['reading', 'shop', 'accounts', 'access'].indexOf(b));
+  const waiting = [...NAMES].sort((a, b) => ['reading', 'shop', 'accounts', 'access', 'book3d'].indexOf(a) - ['reading', 'shop', 'accounts', 'access', 'book3d'].indexOf(b));
   const totals = { PASS: 0, FAIL: 0 };
   const worker = async () => {
     for (let name = waiting.shift(); name; name = waiting.shift()) {

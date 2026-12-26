@@ -4,7 +4,7 @@ Tags: corporate book, 3d book, pdf viewer, pdf embed, pdf
 Requires at least: 4.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -123,8 +123,11 @@ Readers can buy printed books as well as the digital subscription.
 * **Low stock alert** email at the number you choose; **Make them all now** on the book list creates every missing preview and thumbnail.
 
 ### Realistic book and reading desk
-* **Realistic Book** (Global Settings > General, on by default): hard 3D cover, visible page thickness, soft curling paper, a slight tilt and a slower page turn. The cover opens by itself when the book comes into view, and the top page lifts when the mouse nears its outer bottom corner. 3D mode only; readers who ask for reduced motion skip the opening animation.
-* **Reading Desk** (on by default): embedded books lie on a wooden desk with a desk lamp, a steaming cup of coffee, a pen and reading glasses. A lamp button in the corner switches the light on and off; the choice is remembered in the reader's browser. On phones only the lamp is shown.
+* **Realistic Book** (Global Settings > General): a hard cover with rounded boards, visible page edges, pages that bow into the spine, and soft light and shadows. The closed book lies turned a little and follows the mouse. 3D mode only; readers who ask for reduced motion get a calm version.
+* **Turning by hand:** readers can take a page at any corner and pull it over with the mouse or a finger. Let go, it falls with the speed they gave it; a short pull lets it fall back. A click, the arrows and the keyboard work as before.
+* **Reading Desk:** books lie on a walnut desk with a lamp, coffee, a pen, glasses and a plant, on the page and in the pop-up. The objects move aside for the open book. A button switches the lamp off; the choice is remembered in the reader's browser.
+* **Covers** in All Magazines, on cards and on a magazine's own page are 3D books that open a little when the mouse comes near. A shelf (`[corporate_book books="all" type="thumb" shelf="true"]`) is made of the same walnut, unless you choose your own shelf picture.
+* **Spiral 3D Book** has metal wire loops and holes in the pages; **Calendar Mode** uses the same paper, bound at the top.
 
 ### Library page
 Add `[corporate_book_library]` to a page to show every book as a cover card (cover, title, Read Magazine button), grouped by year, with year buttons and a filter list of years and categories. The same cover card shows in post lists.
@@ -181,6 +184,16 @@ Developers can change who counts as subscribed with the `corporate_book_user_is_
 3. Go to **Corporate Book > Add New**.
 
 == Changelog ==
+
+= 1.3.0 =
+* New: a more realistic 3D book: rounded cover boards, real page edges, pages that bow into the spine, soft light, and shadows that move with the page.
+* New: readers can pull a page over by hand, with the mouse or a finger, from any corner.
+* New: the Reading Desk also fills the pop-up, with new lamp, coffee, pen, glasses and plant on walnut; the lamp can be switched off.
+* New: covers in All Magazines, on cards and on a magazine's page are 3D books that open a little under the mouse.
+* New: metal wire binding for Spiral 3D Book, the same paper for Calendar Mode, and a walnut shelf.
+* Improved: one 3D picture is drawn with fewer steps than before, and flat pages keep the magazine's own colours.
+* Fixed: a click with a slightly moving hand now turns the page.
+* Fixed: in right-to-left books the bookmark buttons covered the close button of the pop-up.
 
 = 1.2.1 =
 * Fixed: the hard cover of a realistic book could not be told from white pages after a few turns; it now has its own colour on every page.

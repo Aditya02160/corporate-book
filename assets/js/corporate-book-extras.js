@@ -45,36 +45,51 @@
     if (!this.hasSpiral || !window.THREE || !this.bookWrapper) {
       return;
     }
-    var material = new THREE.MeshPhongMaterial({ color: 0x8a8a8a, shininess: 90 });
-    var ring = new THREE.TorusGeometry(1, 0.2, 8, 24);
+    // A picture of polished steel: bright sky above, dark ground below. The wire takes its shine from it.
+    var c = document.createElement('canvas');
+    c.width = c.height = 64;
+    var x = c.getContext('2d');
+    var steel = x.createLinearGradient(12, 0, 40, 64);
+    [[0, '#ffffff'], [0.3, '#dfe3e8'], [0.44, '#8d949d'], [0.52, '#30343a'], [0.7, '#5b616a'], [0.86, '#a9afb8'], [1, '#4a4f57']].forEach(function (stop) {
+      steel.addColorStop(stop[0], stop[1]);
+    });
+    x.fillStyle = steel;
+    x.fillRect(0, 0, 64, 64);
+    this.spiralCount = 30;
     this.spiral = new THREE.Group();
-    for (var i = 0; i < this.spiralCount; i++) {
-      this.spiral.add(new THREE.Mesh(ring, material));
-    }
+    // Two wires through every hole, all in one drawing step.
+    this.spiral.add(new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.12, 8, 28), new THREE.MeshMatcapMaterial({ matcap: new THREE.CanvasTexture(c) }), this.spiralCount * 2));
     this.bookWrapper.add(this.spiral);
   };
 
   proto.refreshSpiral = function () {
-    var size = this._defaultPageSize;
-    if (!this.spiral || !size) {
+    if (!this.spiral || !this._defaultPageSize) {
       return;
     }
     var vertical = this.isVertical();
-    var length = (vertical ? size.width : size.height) * 0.9;
-    var radius = Math.max(this.pageOffset * 2.5, (vertical ? size.width : size.height) * 0.016);
-    var rings = this.spiral.children;
-    for (var i = 0; i < rings.length; i++) {
-      var along = -length / 2 + length * i / (rings.length - 1);
-      rings[i].scale.set(radius, radius, radius);
-      // A torus lies flat by default; turn it so it wraps around the spine.
-      if (vertical) {
-        rings[i].position.set(along, 0, 0);
-        rings[i].rotation.set(0, Math.PI / 2, 0);
-      } else {
-        rings[i].position.set(0, along, 0);
-        rings[i].rotation.set(Math.PI / 2, 0, 0);
-      }
+    var width = Math.max(this.leftSheetWidth || 0, this.rightSheetWidth || 0);
+    var height = Math.max(this.leftSheetHeight || 0, this.rightSheetHeight || 0);
+    var length = vertical ? width : height;
+    if (!length) {
+      return;
     }
+    var tall = Math.max(width, height);
+    var radius = Math.max(this.pageOffset * 2.5, tall * 0.018);
+    this.cbWire = radius * 0.94 - this.pageOffset; // from the edge of the page to its holes
+    this.cbRings = Math.min(this.spiralCount, Math.round(this.spiralCount * length / tall)); // the same distance on any side
+    var rings = this.spiral.children[0];
+    rings.count = this.cbRings * 2;
+    var one = new THREE.Object3D();
+    // A torus lies flat by default; turn it so it wraps around the binding.
+    one.rotation.set(vertical ? 0 : Math.PI / 2, vertical ? Math.PI / 2 : 0, 0);
+    one.scale.setScalar(radius);
+    for (var i = 0; i < rings.count; i++) {
+      var along = length * 0.9 * ((i >> 1) / (this.cbRings - 1) - 0.5) + tall * (i % 2 ? 0.0034 : -0.0034);
+      one.position.set(vertical ? along : 0, vertical ? 0 : along, (this.midPosition || 0) - radius * 0.35); // around the top page
+      one.updateMatrix();
+      rings.setMatrixAt(i, one.matrix);
+    }
+    rings.instanceMatrix.needsUpdate = true;
   };
 })();
 
@@ -82,7 +97,7 @@
  * Realistic book and reading desk.
  * - Opening: a book that starts on its cover opens by itself once it is on screen.
  * - Corner peel (3D): the top page lifts a little when the mouse nears its outer bottom corner.
- * - Reading desk: embedded books lie on a desk with a lamp the reader can switch on and off.
+ * - Reading desk: books lie on a desk with a lamp the reader can switch on and off, on the page and in the pop-up.
  */
 (function ($) {
   'use strict';
@@ -96,12 +111,8 @@
   }
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  var SVG = {
-    lamp: '<svg viewBox="0 0 200 260" aria-hidden="true"><ellipse cx="60" cy="248" rx="52" ry="10" fill="#1d1d1f"/><rect x="54" y="150" width="12" height="96" rx="6" fill="#2b2b2e"/><path d="M60 156 L140 70" stroke="#2b2b2e" stroke-width="11" stroke-linecap="round"/><circle cx="60" cy="156" r="10" fill="#3a3a3e"/><circle cx="140" cy="70" r="9" fill="#3a3a3e"/><path d="M118 40 L190 78 L170 118 L98 80 Z" fill="#1f4e46"/><path d="M98 80 L170 118" stroke="#0f2f2a" stroke-width="5"/><ellipse class="cb-bulb" cx="136" cy="102" rx="20" ry="8" fill="#fff4cf" transform="rotate(28 136 102)"/></svg>',
-    cup: '<svg viewBox="0 0 160 170" aria-hidden="true"><g class="cb-steam" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="4" stroke-linecap="round"><path d="M55 50 C45 35 65 25 55 8"/><path d="M80 50 C70 33 92 24 80 4"/><path d="M105 50 C95 36 115 26 105 10"/></g><ellipse cx="80" cy="150" rx="70" ry="14" fill="#e9e4dc"/><ellipse cx="80" cy="147" rx="58" ry="10" fill="#d7d0c5"/><path d="M28 62 H132 L122 138 Q80 152 38 138 Z" fill="#f5f2ec"/><ellipse cx="80" cy="62" rx="52" ry="12" fill="#f5f2ec"/><ellipse cx="80" cy="63" rx="45" ry="9" fill="#4a2c1a"/><path d="M130 78 q28 4 22 28 q-6 20 -28 18" fill="none" stroke="#f5f2ec" stroke-width="9"/></svg>',
-    pen: '<svg viewBox="0 0 240 40" aria-hidden="true"><rect x="20" y="12" width="170" height="16" rx="8" fill="#0b1f5c"/><rect x="150" y="10" width="52" height="20" rx="6" fill="#c9a227"/><path d="M20 12 L0 20 L20 28 Z" fill="#c9a227"/><rect x="60" y="6" width="80" height="5" rx="2" fill="#c9a227"/></svg>',
-    glasses: '<svg viewBox="0 0 220 80" aria-hidden="true"><g fill="rgba(200,225,255,.18)" stroke="#2a1d14" stroke-width="7"><circle cx="55" cy="45" r="32"/><circle cx="165" cy="45" r="32"/></g><path d="M87 40 Q110 26 133 40" fill="none" stroke="#2a1d14" stroke-width="6"/><path d="M23 40 L2 20 M197 40 L218 20" stroke="#2a1d14" stroke-width="6" stroke-linecap="round"/></svg>'
-  };
+  // ---- Reading desk: rendered objects on a walnut top. They slide aside when the book needs the room. ----
+  var DESK_ITEMS = ['plant', 'pen', 'glasses', 'cup', 'lamp'];
 
   function storedLight() {
     try {
@@ -111,24 +122,167 @@
     }
   }
 
-  function addDesk(el) {
-    if (!G().deskScene || el.closest('.cb-desk') || el.closest('.df-lightbox-wrapper, .df-lightbox')) {
-      return;
-    }
-    var desk = $('<div class="cb-desk"><div class="cb-desk-glow"></div><div class="cb-desk-lamp">' + SVG.lamp + '</div><div class="cb-desk-cup">' + SVG.cup + '</div><div class="cb-desk-pen">' + SVG.pen + '</div><div class="cb-desk-glasses">' + SVG.glasses + '</div><div class="cb-desk-dim"></div><button type="button" class="cb-desk-switch"></button></div>');
-    $(el).before(desk);
-    desk.find('.cb-desk-dim').before(el);
-    var setLight = function (on) {
-      desk.toggleClass('cb-light-off', !on);
-      desk.find('.cb-desk-switch').attr({ 'aria-pressed': on ? 'true' : 'false', title: on ? G().deskText.lightOff : G().deskText.lightOn, 'aria-label': on ? G().deskText.lightOff : G().deskText.lightOn });
-    };
-    setLight(storedLight());
-    desk.find('.cb-desk-switch').on('click', function () {
-      var on = desk.hasClass('cb-light-off');
+  function setLight(on) {
+    var text = G().deskText || {};
+    var label = on ? text.lightOff : text.lightOn;
+    $('.cb-desk, .cb-on-desk').toggleClass('cb-light-off', !on);
+    $('.cb-desk-switch').attr({ 'aria-pressed': on ? 'true' : 'false', title: label, 'aria-label': label });
+  }
+
+  function deskLayers() {
+    return '<div class="cb-desk-glow"></div>' + DESK_ITEMS.map(function (item) {
+      return '<i class="cb-desk-item cb-desk-' + item + '">' + ('cup' === item ? '<b></b><b></b>' : '') + '</i>';
+    }).join('') + '<div class="cb-desk-dim"></div>';
+  }
+
+  function deskSwitch() {
+    return $('<button type="button" class="cb-desk-switch"></button>').on('click', function () {
+      var on = !!$('.cb-light-off').length;
       setLight(on);
       try {
         localStorage.setItem('cbDeskLight', on ? 'on' : 'off');
       } catch (e) { /* private window */ }
+    });
+  }
+
+  // A book on the page: the desk goes around it.
+  function addDesk(el) {
+    if (!G().deskScene || el.closest('.cb-desk') || el.closest('.df-lightbox-wrapper, .df-lightbox')) {
+      return;
+    }
+    var desk = $('<div class="cb-desk"></div>').html(deskLayers());
+    $(el).before(desk);
+    desk.append(el, deskSwitch());
+    setLight(storedLight());
+  }
+
+  // The pop-up: the desk fills the screen behind the book.
+  function addPopupDesk() {
+    var box = CB.activeLightBox;
+    if (!G().deskScene || !box || !box.backGround) {
+      return;
+    }
+    box.lightboxWrapper.addClass('cb-on-desk');
+    if (!box.backGround.children('.cb-desk').length) {
+      box.backGround.append($('<div class="cb-desk cb-desk-full"></div>').html(deskLayers()));
+      box.controls.append(deskSwitch());
+    }
+    setLight(storedLight());
+  }
+
+  // Size of one page as it is on screen. The room available for it is often much wider or higher.
+  function pageSize(viewer) {
+    return {
+      w: Math.max(viewer.leftSheetWidth || 0, viewer.rightSheetWidth || 0) || viewer.availablePageWidth(),
+      h: Math.max(viewer.leftSheetHeight || 0, viewer.rightSheetHeight || 0) || viewer.availablePageHeight()
+    };
+  }
+
+  // Moves every object that would lie under the book just far enough aside.
+  function clearDesk(app) {
+    var viewer = app.viewer;
+    var root = app.options.isLightBox ? CB.activeLightBox && CB.activeLightBox.backGround : app.element;
+    var desk = root && (app.options.isLightBox ? root.children('.cb-desk')[0] : root[0].closest('.cb-desk'));
+    if (!desk || !viewer || !viewer.availablePageWidth || !app.dimensions || !app.dimensions.padding) {
+      return;
+    }
+    var area = desk.getBoundingClientRect();
+    var rect = app.container[0].getBoundingClientRect();
+    var pad = app.dimensions.padding;
+    var one = viewer.isClosedPage && viewer.isClosedPage() || viewer.isSingle;
+    var page = pageSize(viewer);
+    var w = page.w * (one ? 0.54 : 1.04);
+    var h = page.h * 0.53;
+    var cx = rect.left - area.left + pad.left + (rect.width - pad.left - pad.right) / 2;
+    var cy = rect.top - area.top + pad.top + (rect.height - pad.top - pad.bottom) / 2;
+    $(desk).children('.cb-desk-item').each(function () {
+      var left = this.offsetLeft;
+      var top = this.offsetTop;
+      var right = left + this.offsetWidth;
+      var bottom = top + this.offsetHeight;
+      var x = 0;
+      var y = 0;
+      if (right > cx - w && left < cx + w && bottom > cy - h && top < cy + h) {
+        x = left + right < 2 * cx ? cx - w - right : cx + w - left;
+        y = top + bottom < 2 * cy ? cy - h - bottom : cy + h - top;
+        // The shorter way; the empty border of the picture may reach under the book.
+        if (Math.abs(x) <= Math.abs(y)) {
+          x *= 0.94;
+          y = 0;
+        } else {
+          y *= 0.94;
+          x = 0;
+        }
+      }
+      this.style.transform = x || y ? 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)' : '';
+    });
+  }
+
+  // Every book starts here, on the page and in the pop-up, as 3D, 2D or slider. The viewer calls executeCallback (empty)
+  // at each step.
+  if (CB.Application) {
+    var make = CB.Application;
+    CB.Application = function (options) {
+      var app = new make(options);
+      if (app && app.executeCallback && !app.cbDesk) {
+        var callback = app.executeCallback;
+        app.cbDesk = true;
+        app.executeCallback = function (name) {
+          if ('onPagesReady' === name || 'afterResize' === name || 'onPageChanged' === name) {
+            clearDesk(this);
+          }
+          if ('onPagesReady' === name && !this.cbReady) {
+            this.cbReady = true;
+            pullOnArrows(this);
+            if (G().realistic && CB.FlipBook3D && this.viewer instanceof CB.FlipBook3D && window.matchMedia('(hover: hover)').matches) {
+              addPeel(this);
+            }
+          }
+          return callback.apply(this, arguments);
+        };
+        if (options && options.isLightBox) {
+          addPopupDesk();
+        }
+      }
+      return app;
+    };
+  }
+
+  // The arrows lie over the edge of the page, where a thumb or the mouse often takes it. A pull that starts there moves
+  // the page; a tap or a click stays a tap on the arrow.
+  function pullOnArrows(app) {
+    app.container.find('.df-ui-nav').each(function () {
+      var nav = this;
+      var pulled = false;
+      var pass = function (type, method, forMouse) {
+        nav.addEventListener(type, function (e) {
+          var viewer = app.viewer;
+          if (viewer && viewer[method] && viewer.acceptAppMouseEvents !== true && (!forMouse || viewer.cbReal)) {
+            viewer[method](e);
+          }
+        }, false);
+      };
+      pass('touchstart', 'mouseDown');
+      pass('touchmove', 'mouseMove');
+      pass('touchend', 'mouseUp');
+      pass('mousedown', 'mouseDown', true);
+      pass('mousemove', 'mouseMove', true);
+      nav.addEventListener('mouseup', function (e) {
+        var viewer = app.viewer;
+        pulled = !!(viewer && viewer.cbReal && viewer.isDragging);
+        if (pulled) {
+          viewer.mouseUp(e);
+        } else if (viewer && viewer.cbReal) {
+          viewer.startPoint = viewer.dragSheet = viewer.drag = viewer.cbHand = null; // a click: the arrow turns the page
+          viewer.canSwipe = false;
+        }
+      }, false);
+      nav.addEventListener('click', function (e) {
+        if (pulled) {
+          pulled = false;
+          e.stopImmediatePropagation();
+        }
+      }, true);
     });
   }
 
@@ -157,14 +311,16 @@
     var viewer = app.viewer;
     var lifted = null;
     var frame = null;
+    // The realistic book lifts just the corner (cbCorner, 0 to 1); the plain one tilts the whole page (sheetAngle).
+    var what = viewer.cbReal ? 'cbCorner' : 'sheetAngle';
     var animate = function (sheet, to, done) {
       cancelAnimationFrame(frame);
-      var from = sheet.sheetAngle;
+      var from = sheet[what] || 0;
       var start = null;
       var step = function (t) {
         start = start || t;
-        var k = Math.min(1, (t - start) / 220);
-        sheet.sheetAngle = from + (to - from) * (1 - Math.pow(1 - k, 3));
+        var k = Math.min(1, (t - start) / (viewer.cbReal ? 320 : 220));
+        sheet[what] = from + (to - from) * (1 - Math.pow(1 - k, 3));
         sheet.updateAngle();
         // Ask the viewer's render loop for a new frame.
         viewer.renderRequestStatus = 'pending';
@@ -183,19 +339,19 @@
       }
       var sheet = lifted;
       lifted = null;
-      animate(sheet, sheet.cbRest, function () {
+      animate(sheet, viewer.cbReal ? 0 : sheet.cbRest, function () {
         sheet.cbPeel = false;
       });
     };
     $(app.element).on('mousemove.cbpeel', function (e) {
-      if (viewer.isBooklet || app.zoomValue > 1 || !settled(viewer)) {
+      if (viewer.isBooklet || viewer.isVertical() || app.zoomValue > 1 || !settled(viewer)) {
         return;
       }
       var rect = app.element[0].getBoundingClientRect();
       var pad = (app.dimensions && app.dimensions.padding) || { top: 0, left: 0, right: 0, bottom: 0 };
       var cx = rect.left + pad.left + (rect.width - pad.left - pad.right) / 2;
       var cy = rect.top + pad.top + (rect.height - pad.top - pad.bottom) / 2;
-      var pw = viewer.availablePageWidth(), ph = viewer.availablePageHeight();
+      var page = pageSize(viewer), pw = page.w, ph = page.h;
       var low = e.clientY > cy + ph * 0.15 && e.clientY < cy + ph / 2 + 30;
       var side = low && e.clientX > cx + pw * 0.72 && e.clientX < cx + pw + 30 ? 'right' : (low && e.clientX < cx - pw * 0.72 && e.clientX > cx - pw - 30 ? 'left' : '');
       var sheet = side ? topSheet(viewer, side === 'right') : null;
@@ -207,10 +363,12 @@
         lifted = sheet;
         sheet.cbPeel = true;
         sheet.cbRest = sheet.sheetAngle;
-        animate(sheet, side === 'right' ? 158 : 22);
+        animate(sheet, viewer.cbReal ? 1 : side === 'right' ? 158 : 22);
       }
     }).on('mouseleave.cbpeel mousedown.cbpeel touchstart.cbpeel', function () {
-      if (lifted) {
+      if (lifted && viewer.cbReal) {
+        drop(); // the corner sinks back while the page already turns
+      } else if (lifted) {
         // Back to rest at once so a click flips from the normal position.
         cancelAnimationFrame(frame);
         lifted.sheetAngle = lifted.cbRest;
@@ -248,6 +406,28 @@
     io.observe(app.element[0]);
   }
 
+  // Covers shown as 3D books turn toward the mouse, and the light on them follows it.
+  if (!reduceMotion && window.matchMedia && window.matchMedia('(hover: hover)').matches) {
+    var turned = null;
+    document.addEventListener('pointermove', function (e) {
+      var card = e.target.closest && e.target.closest('.cb-thumb-card, .cb-ed-cover');
+      var book = card && card.querySelector('.cb-3d');
+      if (turned && turned !== book) {
+        ['--tx', '--ty', '--shine'].forEach(function (v) { turned.style.removeProperty(v); });
+      }
+      turned = book;
+      if (!book) {
+        return;
+      }
+      var r = book.getBoundingClientRect();
+      var x = Math.max(-1, Math.min(1, (e.clientX - r.left) / r.width * 2 - 1));
+      var y = Math.max(-1, Math.min(1, (e.clientY - r.top) / r.height * 2 - 1));
+      book.style.setProperty('--tx', (x * 7).toFixed(1) + 'deg');
+      book.style.setProperty('--ty', (-y * 5).toFixed(1) + 'deg');
+      book.style.setProperty('--shine', Math.round(46 + x * 34) + '%');
+    }, { passive: true });
+  }
+
   function setup() {
     $('._df_book').each(function () {
       var el = this;
@@ -259,9 +439,6 @@
       $(el).data('cb-real', true);
       if (G().realistic) {
         addOpening(app);
-        if (CB.FlipBook3D && app.viewer instanceof CB.FlipBook3D && window.matchMedia('(hover: hover)').matches) {
-          addPeel(app);
-        }
       }
     });
   }

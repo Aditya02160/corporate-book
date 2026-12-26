@@ -221,6 +221,15 @@ class Corporate_Book_ShortCode {
   }
 
   /**
+   * A cover as a 3D book: back board, page edges, first page, and the front cover on its hinge, which opens a little
+   * when the mouse is near.
+   */
+  private function book_3d( $image, $title, $on_cover = '' ) {
+    return '<span class="cb-3d"><span class="cb-3d-book"><span class="cb-3d-back"></span><span class="cb-3d-edge"></span><span class="cb-3d-foot"></span><span class="cb-3d-page"></span>'
+      . '<span class="cb-3d-front"><img src="' . esc_url( $image ) . '" alt="' . esc_attr( $title ) . '" loading="lazy"/><span class="cb-3d-light"></span>' . $on_cover . '</span></span></span>';
+  }
+
+  /**
    * All Magazines card: the cover and button lead to the magazine's own page, which has the reader and the prices.
    * Needs nothing about the reader or the PDF, so a page with many magazines stays fast.
    */
@@ -229,8 +238,7 @@ class Corporate_Book_ShortCode {
     $image = is_array( $data ) && ! empty( $data['pdf_thumb'] ) ? $data['pdf_thumb'] : ( is_array( $data ) && ! empty( $data['pages'][0]['url'] ) ? $data['pages'][0]['url'] : '' );
     $title = get_the_title( $post_id );
     $link  = get_permalink( $post_id );
-    // 3D book: cover, spine shade, page edges and a light sheen that sweeps across on hover.
-    $cover = '' === $image ? '' : '<a class="cb-cover cb-book" href="' . esc_url( $link ) . '"><span class="cb-book-in"><img src="' . esc_url( $image ) . '" alt="' . esc_attr( $title ) . '" loading="lazy"/><span class="cb-spine"></span><span class="cb-pages"></span><span class="cb-sheen"></span>' . $this->free_tag( $post_id ) . '</span></a>';
+    $cover = '' === $image ? '' : '<a class="cb-cover cb-book" href="' . esc_url( $link ) . '">' . $this->book_3d( $image, $title, $this->free_tag( $post_id ) ) . '</a>';
     return '<div class="cb-thumb-card">' . $cover . '<div class="cb-thumb-title"><a href="' . esc_url( $link ) . '">' . esc_html( $title ) . '</a></div>' . $this->free_note( $post_id, 'cb-free-badge' )
       . '<div class="cb-thumb-actions"><a class="cb-preview-button" href="' . esc_url( $link ) . '">' . esc_html( $this->base->get_translate( 'text_preview' ) ) . '</a></div></div>';
   }
@@ -444,7 +452,7 @@ class Corporate_Book_ShortCode {
           }
           if ( '' === $preview_url ) {
             if ( 'thumb' === $atts['type'] && ! ( isset( $attr['shelf'] ) && 'true' === trim( $attr['shelf'] ) ) ) {
-              $cover = empty( $thumb_url ) ? '' : '<div class="cb-cover"><img src="' . esc_url( $thumb_url ) . '" alt="' . esc_attr( $title ) . '" loading="lazy"/></div>';
+              $cover = empty( $thumb_url ) ? '' : '<div class="cb-cover">' . $this->book_3d( $thumb_url, $title ) . '</div>';
               return '<div class="cb-thumb-card">' . $cover . '<div class="cb-thumb-title">' . esc_html( $title ) . '</div>' . $this->card_price( $post_id ) . '<details class="cb-card-lock"><summary class="cb-preview-button">' . esc_html( $base->get_translate( 'text_preview' ) ) . '</summary>' . $this->lock_box() . '</details>' . $this->card_cart( $post_id ) . '</div>';
             }
             return $this->lock_box();
@@ -547,7 +555,7 @@ class Corporate_Book_ShortCode {
       if ( 'thumb' === $type && ! ( isset( $attr['shelf'] ) && 'true' === trim( $attr['shelf'] ) ) ) {
         // With a thumbnail the cover is the image itself; it opens the book like the button does.
         if ( ! empty( $thumb_url ) ) {
-          $html = '<div class="_df_button cb-trigger-custom cb-cover" id="' . esc_attr( $id ) . '_cover" data-option="option_' . esc_attr( $id ) . '" ' . $attrHTML . '><img src="' . esc_url( $thumb_url ) . '" alt="' . esc_attr( $title ) . '" loading="lazy"/></div>';
+          $html = '<div class="_df_button cb-trigger-custom cb-cover" id="' . esc_attr( $id ) . '_cover" data-option="option_' . esc_attr( $id ) . '" ' . $attrHTML . '>' . $this->book_3d( $thumb_url, $title, $this->free_tag( $post_id ) ) . '</div>';
         }
         $html = '<div class="cb-thumb-card">' . $html . '<div class="cb-thumb-title">' . esc_html( $title ) . '</div>'
             . $this->free_note( $post_id, 'cb-free-badge' ) . $this->card_price( $post_id )

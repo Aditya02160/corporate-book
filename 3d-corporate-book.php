@@ -4,7 +4,7 @@
  * Plugin Name: Corporate Book
  * Description: Realistic 3D Corporate Books, PDF viewer and PDF embed for WordPress.
  *
- * Version: 1.2.1
+ * Version: 1.3.0
  * Text Domain: 3d-corporate-book
  * Author: aditya
  * License: GPLv2 or later
@@ -47,7 +47,7 @@ if ( !class_exists( 'Corporate_Book' ) ) {
      *
      * @var string
      */
-    public $version = '1.2.1';
+    public $version = '1.3.0';
 
     /**
      * The name of the plugin.
@@ -492,15 +492,15 @@ if ( !class_exists( 'Corporate_Book' ) ) {
       $this->defaults['razorpay_key_id']       = array( 'std' => '', 'title' => __( 'Razorpay Key ID', '3d-corporate-book' ), 'desc' => __( 'From Razorpay Dashboard, Account and Settings, API Keys. Start with a Test Mode key.', '3d-corporate-book' ), 'type' => 'text' );
       $this->defaults['razorpay_key_secret']   = array( 'std' => '', 'title' => __( 'Razorpay Key Secret', '3d-corporate-book' ), 'desc' => __( 'Kept on the server; never sent to readers.', '3d-corporate-book' ), 'type' => 'password' );
       $this->defaults['subscription_currency'] = array( 'std' => 'INR', 'title' => __( 'Currency', '3d-corporate-book' ), 'choices' => array( 'INR' => 'INR (₹)', 'USD' => 'USD ($)', 'EUR' => 'EUR (€)', 'GBP' => 'GBP (£)', 'AED' => 'AED', 'SGD' => 'SGD', 'AUD' => 'AUD', 'CAD' => 'CAD' ) );
-      $this->defaults['realistic']  = array( 'std' => 'false', 'title' => __( 'Realistic Book', '3d-corporate-book' ), 'desc' => __( '3D only: hard cover, visible page thickness, a slower page turn, the cover opening by itself and page corners that lift when the mouse comes near.', '3d-corporate-book' ), 'choices' => $bool );
+      $this->defaults['realistic']  = array( 'std' => 'false', 'title' => __( 'Realistic Book', '3d-corporate-book' ), 'desc' => __( '3D only: a hard cover, visible page edges, soft light and shadows, page corners that lift under the mouse, and pages readers can pull over with the mouse or a finger.', '3d-corporate-book' ), 'choices' => $bool );
       $this->defaults['paper_curl']        = array( 'std' => 'false', 'title' => __( 'Soft, Curling Paper', '3d-corporate-book' ), 'desc' => __( '3D only. Pages bow at the spine and curl as they turn, the strongest "real paper" effect.', '3d-corporate-book' ), 'choices' => $bool );
-      $this->defaults['paper_curl_amount'] = array( 'std' => 25, 'title' => __( 'Curl Amount', '3d-corporate-book' ), 'desc' => __( '5 (almost flat) to 60 (very soft paper). Used when Soft, Curling Paper is on.', '3d-corporate-book' ) );
+      $this->defaults['paper_curl_amount'] = array( 'std' => 25, 'title' => __( 'Curl Amount', '3d-corporate-book' ), 'desc' => __( '5 (firm paper) to 60 (very soft paper). Used when Soft, Curling Paper is on.', '3d-corporate-book' ) );
       $this->defaults['desk_tilt']         = array( 'std' => 'false', 'title' => __( 'Tilted on a Desk', '3d-corporate-book' ), 'desc' => __( '3D only. The book leans back and to the side in perspective, like it is lying on a table. Off: the book faces the reader straight on.', '3d-corporate-book' ), 'choices' => $bool );
       $this->defaults['desk_tilt_back']    = array( 'std' => 10, 'title' => __( 'Lean Back (degrees)', '3d-corporate-book' ), 'desc' => __( '0 to 30. Used when Tilted on a Desk is on.', '3d-corporate-book' ) );
       $this->defaults['desk_tilt_side']    = array( 'std' => -6, 'title' => __( 'Turn to the Side (degrees)', '3d-corporate-book' ), 'desc' => __( '-20 to 20. Negative turns left, positive turns right.', '3d-corporate-book' ) );
       $this->defaults['site_header'] = array( 'std' => 'true', 'title' => __( 'Site Header Bar', '3d-corporate-book' ), 'desc' => __( 'A bar at the top of every page with All Magazines, Subscription, Cart, My Account and a search box. Turn off if your theme menu already has these links.', '3d-corporate-book' ), 'choices' => $bool );
       $this->defaults['delete_data'] = array( 'std' => 'false', 'title' => __( 'Delete Settings on Uninstall', '3d-corporate-book' ), 'desc' => __( 'Off (recommended): settings, pages and the reader role stay when you delete the plugin, so uploading a new version keeps everything. On: deleting the plugin removes them.', '3d-corporate-book' ), 'choices' => $bool );
-      $this->defaults['desk_scene'] = array( 'std' => 'false', 'title' => __( 'Reading Desk', '3d-corporate-book' ), 'desc' => __( 'Shows embedded books on a wooden desk with a lamp, a cup of coffee, a pen and glasses. Readers can switch the lamp on and off.', '3d-corporate-book' ), 'choices' => $bool );
+      $this->defaults['desk_scene'] = array( 'std' => 'false', 'title' => __( 'Reading Desk', '3d-corporate-book' ), 'desc' => __( 'Books lie on a walnut desk with a lamp, coffee, a pen and glasses, on the page and in the pop-up. Readers can switch the lamp on and off.', '3d-corporate-book' ), 'choices' => $bool );
       // Print copies: Global Settings > Shipping & Selling.
       $this->defaults['print_enable']     = array( 'std' => 'true', 'title' => __( 'Sell Print Copies', '3d-corporate-book' ), 'desc' => __( 'Readers can buy printed books with a cart and have them delivered in India.', '3d-corporate-book' ), 'choices' => $bool );
       $this->defaults['print_unit_cost']   = array( 'std' => '250', 'title' => __( 'Product Cost per Copy', '3d-corporate-book' ), 'desc' => __( 'What one printed copy costs you to make or buy, in rupees. Only used to work out your profit; readers never see it. A book can have its own cost.', '3d-corporate-book' ), 'type' => 'number', 'attr' => array( 'step' => 'any', 'min' => '0' ) );
@@ -538,7 +538,7 @@ if ( !class_exists( 'Corporate_Book' ) ) {
 
       // Extra 3D and display features.
       $this->defaults['webgl']['choices']['hybrid'] = __( 'Hybrid: 3D on computers, 2D on phones', '3d-corporate-book' );
-      $this->defaults['spiral']        = array( 'std' => 'false', 'title' => __( 'Spiral 3D Book', '3d-corporate-book' ), 'desc' => __( 'Shows a spiral binding on 3D books.', '3d-corporate-book' ), 'choices' => $bool );
+      $this->defaults['spiral']        = array( 'std' => 'false', 'title' => __( 'Spiral 3D Book', '3d-corporate-book' ), 'desc' => __( '3D books are bound with a metal wire, and their pages have holes for it.', '3d-corporate-book' ), 'choices' => $bool );
       $this->defaults['calendar_mode'] = array( 'std' => 'false', 'title' => __( 'Calendar Mode', '3d-corporate-book' ), 'desc' => __( '3D books are bound at the top and flip upward, like a wall calendar.', '3d-corporate-book' ), 'choices' => $bool );
       $this->defaults['tilt_up']       = array( 'std' => 0, 'title' => __( '3D Tilt Up', '3d-corporate-book' ), 'desc' => __( 'Degrees the 3D book leans back, e.g. 20.', '3d-corporate-book' ), 'type' => 'number', 'attr' => array( 'step' => 'any' ) );
       $this->defaults['tilt_left']     = array( 'std' => 0, 'title' => __( '3D Tilt Left', '3d-corporate-book' ), 'desc' => __( 'Degrees the 3D book turns to the left.', '3d-corporate-book' ), 'type' => 'number', 'attr' => array( 'step' => 'any' ) );
@@ -641,7 +641,8 @@ if ( !class_exists( 'Corporate_Book' ) ) {
 
       //register scripts and style
       wp_register_script( 'corporate-book-script', plugins_url( 'assets/js/corporate_book.min.js', __FILE__ ), array( "jquery" ), $this->version, true );
-      wp_register_script( 'corporate-book-extras', plugins_url( 'assets/js/corporate-book-extras.js', __FILE__ ), array( 'corporate-book-script' ), $this->version, true );
+      wp_register_script( 'corporate-book-3d', plugins_url( 'assets/js/corporate-book-3d.js', __FILE__ ), array( 'corporate-book-script' ), $this->version, true );
+      wp_register_script( 'corporate-book-extras', plugins_url( 'assets/js/corporate-book-extras.js', __FILE__ ), array( 'corporate-book-3d' ), $this->version, true );
       wp_register_style( 'corporate-book-style', plugins_url( 'assets/css/corporate_book.min.css', __FILE__ ), array(), $this->version );
 
       if ( $this->selective_script_loading != true ) {
