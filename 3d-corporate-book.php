@@ -4,7 +4,7 @@
  * Plugin Name: Corporate Book
  * Description: Realistic 3D Corporate Books, PDF viewer and PDF embed for WordPress.
  *
- * Version: 1.2.0
+ * Version: 1.2.1
  * Text Domain: 3d-corporate-book
  * Author: aditya
  * License: GPLv2 or later
@@ -47,7 +47,7 @@ if ( !class_exists( 'Corporate_Book' ) ) {
      *
      * @var string
      */
-    public $version = '1.2.0';
+    public $version = '1.2.1';
 
     /**
      * The name of the plugin.
@@ -732,12 +732,13 @@ if ( !class_exists( 'Corporate_Book' ) ) {
       // Realistic book: settings left at their old defaults move to the realistic values.
       $data['realistic'] = 'true' === $this->get_config( 'realistic' );
       if ( $data['realistic'] ) {
-        $data['cover3DType'] = 'ridge';
-        $data['sheetDepth']  = 2.5;
-        $data['duration']    = 800 === (int) $data['duration'] ? 1200 : $data['duration'];
+        $data['cover3DType']  = 'ridge';
+        $data['color3DCover'] = '#0a2463'; // the navy of the magazine pages
+        $data['sheetDepth']   = 2.5;
+        $data['duration']     = 800 === (int) $data['duration'] ? 1200 : $data['duration'];
       }
       if ( 'true' === $this->get_config( 'paper_curl' ) ) {
-        $data['flexibility'] = min( 60, max( 5, (int) $this->get_config( 'paper_curl_amount' ) ) );
+        $data['flexibility'] = min( 60, max( 5, (int) $this->get_config( 'paper_curl_amount' ) ) ) / 10; // the viewer counts from 0 (flat) to 10
         $data['stiffness']   = 0.5;
       }
       if ( 'true' === $this->get_config( 'desk_tilt' ) ) {

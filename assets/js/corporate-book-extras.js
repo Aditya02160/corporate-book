@@ -1,6 +1,6 @@
 /**
- * Corporate Book 3D extras: spiral binding and calendar mode for the 3D viewer.
- * The viewer bundle ships empty hooks for both (initSpiral, refreshSpiral, isVertical);
+ * Corporate Book 3D extras: spiral binding, calendar mode and the hard cover's colour for the 3D viewer.
+ * The viewer bundle ships empty hooks for them (initSpiral, refreshSpiral, isVertical, setcolor3DCover);
  * this file fills them in.
  */
 (function () {
@@ -17,6 +17,26 @@
   // Calendar mode: the book is bound at the top and pages flip upward.
   proto.isVertical = function () {
     return !!(this.app && this.app.options && isOn(this.app.options.calendarMode));
+  };
+
+  // Hard cover: its own colour. As white as the paper, it could not be told from the pages after a few turns.
+  proto.setcolor3DCover = function (color) {
+    this.leftCover.setMatColor(color);
+    this.rightCover.setMatColor(color);
+  };
+
+  // A jump to another page while the cover still turns gives its sheet to that page. The viewer then never learns that
+  // the cover has arrived and leaves the board standing in mid-air: put it back in its place.
+  var refresh = proto.refresh;
+  proto.refresh = function () {
+    refresh.call(this);
+    var turning = this.sheets.some(function (sheet) {
+      return sheet.isCover && sheet.isFlipping;
+    });
+    if (!turning && (this.leftCover.isFlipping || this.rightCover.isFlipping)) {
+      this.leftCover.isFlipping = this.rightCover.isFlipping = false;
+      refresh.call(this);
+    }
   };
 
   // Spiral binding: metal rings along the spine.

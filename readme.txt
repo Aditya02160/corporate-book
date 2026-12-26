@@ -4,7 +4,7 @@ Tags: corporate book, 3d book, pdf viewer, pdf embed, pdf
 Requires at least: 4.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -181,6 +181,11 @@ Developers can change who counts as subscribed with the `corporate_book_user_is_
 3. Go to **Corporate Book > Add New**.
 
 == Changelog ==
+
+= 1.2.1 =
+* Fixed: the hard cover of a realistic book could not be told from white pages after a few turns; it now has its own colour on every page.
+* Fixed: after a jump to another page while the book was opening, the hard cover stayed standing in mid-air.
+* Fixed: Curl Amount 5 is almost flat now, as its text says, and amounts from 10 to 60 no longer all look the same.
 
 = 1.2.0 =
 * New: magazines free for the first days after publishing, for every book or per book; they lock by themselves.

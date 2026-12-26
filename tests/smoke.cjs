@@ -1053,6 +1053,55 @@ PARTS.access = async ({ browser, page, check, saveSettings, reloadUntil, visit, 
   check(s.page >= 13 && s.page <= 15 && !s.lock, `"Continue reading" opens the magazine where the reader stopped (${back.slice(-14)} ${JSON.stringify(s)})`);
   await guest.context().close();
 
+  // The hard cover keeps its own colour on every spread: as white as the paper, it seemed to vanish after a few turns.
+  const look = { realistic: 'true', paper_curl: 'true', paper_curl_amount: '5' };
+  await saveSettings(look, look).catch(() => '');
+  const hard = await make('Hard Cover', { fields: { subscription: 'free' } });
+  const hc = await (await browser.newContext()).newPage();
+  hc.setDefaultTimeout(60000);
+  await read(hard.url, (b) => /"realistic":true/.test(b) && /cb-ed-cover/.test(b));
+  for (let i = 0; i < 8 && !(await hc.evaluate(() => (window.corporateBookWPGlobal || {}).realistic).catch(() => false)); i++) await hc.goto(hard.url).catch(() => {});
+  await hc.click('.cb-ed-cover .cb-cover').catch(() => {});
+  await waitPopup(hc);
+  // What is on screen just inside the outer edge of the left and right board, and how far the page ends from the page block.
+  const boards = () => hc.evaluate(() => {
+    const v = window.CORPORATE_BOOK.activeLightBox.app.viewer;
+    if (!v.leftCover) return null;
+    v.render();
+    const gl = v.stage.renderer.domElement;
+    const copy = document.createElement('canvas');
+    copy.width = gl.width;
+    copy.height = gl.height;
+    const pen = copy.getContext('2d');
+    pen.drawImage(gl, 0, 0);
+    const colours = [v.leftCover, v.rightCover].map((board, i) => {
+      const at = new THREE.Vector3((i ? 1 : -1) * (board.width - 4), 0, board.element.position.z + board.depth / 2);
+      board.element.parent.localToWorld(at).project(v.camera);
+      return Array.from(pen.getImageData(Math.round((at.x + 1) / 2 * copy.width), Math.round((1 - at.y) / 2 * copy.height), 1, 1).data).slice(0, 3);
+    });
+    return { colours, gap: Math.round(v.leftSheetWidth + v.leftSheets.lastSlopeX) };
+  }).catch(() => null);
+  const seen = [];
+  for (const n of [3, 9, 21, 35]) {
+    await hc.evaluate((x) => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(x), n).catch(() => {});
+    await hc.waitForTimeout(3500);
+    seen.push(await boards());
+  }
+  const navy = ([r, g, b]) => b > r + 25 && r < 110 && g < 120;
+  check(seen.every((x) => x && x.colours.every(navy)), `the hard cover stays visible around the pages on every spread (${JSON.stringify(seen.map((x) => x && x.colours))})`);
+  check(seen.slice(1).every((x) => x && x.gap <= 8), `with a Curl Amount of 5 the pages lie almost flat (${seen.map((x) => x && x.gap)} px)`);
+  // A jump while the cover is still opening: the board used to stay standing in mid-air for the rest of the visit.
+  await hc.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(1)).catch(() => {});
+  await hc.waitForTimeout(3500);
+  await hc.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.next()).catch(() => {});
+  await hc.waitForTimeout(350);
+  await hc.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(25)).catch(() => {});
+  await hc.waitForTimeout(4000);
+  const jumped = await boards();
+  const rest = await hc.evaluate(() => { const v = window.CORPORATE_BOOK.activeLightBox.app.viewer; return `${v.leftCover.sheetAngle}/${v.rightCover.sheetAngle}`; }).catch(() => '');
+  check(jumped && jumped.colours.every(navy) && rest === '0/180', `a jump while the cover opens leaves it lying flat (${rest} ${JSON.stringify(jumped && jumped.colours)})`);
+  await hc.context().close();
+
   // An order that costs nothing.
   await saveSettings({ print_coupons: 'FREE100 | 100%', print_ship_mode: 'free', subscription_preview_member: '' });
   const print = await make('Printed Issue', { fields: { print_sell: 'true', print_price: '100', print_stock: '4' } });
