@@ -1313,11 +1313,14 @@ async function runPart() {
     page.on('dialog', (d) => { if (d.type() === 'beforeunload') return d.accept(); seen.dialog = true; return d.dismiss(); });
     page.on('response', (r) => { if (r.url().includes('3d-corporate-book') && r.status() >= 400) missingAssets.push(r.url()); });
 
-    await page.goto(`${BASE}/wp-login.php`);
-    if (await page.$('#user_login')) {
-      await page.fill('#user_login', 'admin');
-      await page.fill('#user_pass', 'password');
-      await Promise.all([page.waitForNavigation(), page.click('#wp-submit')]);
+    // The test server's workers can lock each other out for a while: try the sign-in again instead of giving up.
+    for (let i = 0; i < 4; i++) {
+      await page.goto(`${BASE}/wp-login.php`, { timeout: 30000 }).catch(() => {});
+      if (await page.$('#wpadminbar')) break;
+      await page.fill('#user_login', 'admin', { timeout: 5000 }).catch(() => {});
+      await page.fill('#user_pass', 'password', { timeout: 5000 }).catch(() => {});
+      await Promise.all([page.waitForNavigation({ timeout: 30000 }), page.click('#wp-submit', { timeout: 5000 })]).catch(() => {});
+      if (await page.$('#wpadminbar')) break;
     }
     // ---- Shared by all parts ----
     const settingsUrl = `${BASE}/wp-admin/edit.php?post_type=corporate_book&page=corporate_book-settings`;
