@@ -1250,16 +1250,23 @@ PARTS.book3d = async ({ browser, check, saveSettings }) => {
     await p.waitForTimeout(2500);
     return p;
   };
+  const firstOnTop = async (p) => {
+    const heights = await p.evaluate(() => {
+      const v = window.CORPORATE_BOOK.activeLightBox.app.viewer;
+      const top = (x) => { const z = x.element.geometry.attributes.position.array; let m = -1e9; for (let i = 2; i < z.length; i += 3) m = Math.max(m, z[i]); return m + x.element.position.z; };
+      const seen = v.sheets.filter((x) => x.element.visible);
+      const first = seen.find((x) => x.frontPage.pageNumber === 1);
+      return [seen.length, Math.round(top(first) - Math.max(...seen.filter((x) => x !== first).map(top)))];
+    }).catch((e) => [0, e.message]);
+    const problems = p.problems.join(' | ');
+    await p.context().close();
+    return { ok: heights[0] > 1 && heights[1] > 0 && problems === '', text: `${heights} ${problems}` };
+  };
   const leaflet = await make('Leaflet', { pdf: 'sample.pdf', fields: { subscription: 'free' } });
-  const lf = await open(leaflet.url, {});
-  const heights = await lf.evaluate(() => {
-    const v = window.CORPORATE_BOOK.activeLightBox.app.viewer;
-    const top = (x) => { const z = x.element.geometry.attributes.position.array; let m = -1e9; for (let i = 2; i < z.length; i += 3) m = Math.max(m, z[i]); return m + x.element.position.z; };
-    const seen = v.sheets.filter((x) => x.element.visible);
-    return [seen.length, Math.round(top(seen.find((x) => x.pageNumber === 0)) - Math.max(...seen.filter((x) => x.pageNumber !== 0).map(top)))];
-  }).catch((e) => [0, e.message]);
-  check(heights[0] > 1 && heights[1] > 0 && lf.problems.length === 0, `a closed leaflet shows its first page on top (${heights}) ${lf.problems.join(' | ')}`);
-  await lf.context().close();
+  const thin = await firstOnTop(await open(leaflet.url, {}));
+  check(thin.ok, `a closed leaflet shows its first page on top (${thin.text})`);
+  const single = await firstOnTop(await open(hard.url, { singlePageMode: '2', pageMode: '1' }));
+  check(single.ok, `so does a book in Booklet Mode (${single.text})`);
   const cal = await open(hard.url, { calendarMode: true, hasSpiral: 'true' });
   await cal.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(9)).catch(() => {});
   await cal.waitForTimeout(3500);

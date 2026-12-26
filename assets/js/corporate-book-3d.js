@@ -107,8 +107,8 @@
     // Turning by itself: first the edge leads, then the air holds it back. In the hand the edge leads all the way.
     var lead = soft * ((1 - pulled) * Math.sin(2 * Math.PI * t) * (t < 0.5 ? 1 : 0.8) + pulled * 0.9 * Math.sin(Math.PI * t));
     var twist = sheet.isHard ? 0 : 15 * Math.sin(Math.PI * Math.pow(t, 0.62)) * (sheet.cbHold === undefined ? 0.8 : sheet.cbHold);
-    // The bow into the spine: it opens as the page lifts, and in a closed book the pages lie flat.
-    var arch = sheet.isHard || viewer.hasSpiral ? 0 : (1 - smooth(0, 0.22, Math.sin(Math.PI * t))) * (1 - closed);
+    // The bow into the spine: it opens as the page lifts. Closed books, spirals and single pages (booklet) lie flat.
+    var arch = sheet.isHard || viewer.hasSpiral || viewer.isBooklet ? 0 : (1 - smooth(0, 0.22, Math.sin(Math.PI * t))) * (1 - closed);
     var pos = mesh.geometry.attributes.position;
     var p = pos.array;
     var n = (COLS + 1) * (ROWS + 1);
@@ -558,7 +558,7 @@
       sheet.element.receiveShadow = false;
       [5, 4].forEach(function (face) {
         var u = sheet.element.material[face].cbShade;
-        u.cbDeep.value = viewer.hasSpiral ? 0.3 : sheet.isHard ? 0.55 : 1;
+        u.cbDeep.value = viewer.hasSpiral || viewer.isBooklet ? 0.3 : sheet.isHard ? 0.55 : 1;
         if (viewer.hasSpiral && viewer.cbWire) {
           u.cbHoles.value.set(viewer.cbRings, W / H, viewer.cbWire / H, 0.21 / viewer.cbRings);
         }
