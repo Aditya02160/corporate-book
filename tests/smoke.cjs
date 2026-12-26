@@ -609,7 +609,8 @@ PARTS.accounts = async ({ browser, page, fixtures, check, jsErrors, missingAsset
   const beside = await k.evaluate(() => {
     const a = window.jQuery('.cb-desk ._df_book').data('df-app');
     const box = a.container[0].getBoundingClientRect();
-    return Math.round(document.querySelector('.cb-desk .df-ui-next .df-ui-btn').getBoundingClientRect().left - box.left - box.width / 2 - a.viewer.rightSheetWidth);
+    const arrow = document.querySelector('.cb-desk .df-ui-prev .df-ui-btn').getBoundingClientRect();
+    return arrow.width ? Math.round(box.left + box.width / 2 - a.viewer.leftSheetWidth - arrow.right) : `no arrow on page ${a.currentPageNumber} of ${a.pageCount}`;
   }).catch((e) => e.message);
   check(beside >= 0 && deskErrors.length === 0, `on a page the desk lies around the magazine, and the arrows beside it (${beside} px) ${deskErrors.join(' | ')}`);
   await k.close();
@@ -1209,18 +1210,23 @@ PARTS.book3d = async ({ browser, check, saveSettings }) => {
   const stayed = await calmAt().catch(() => '');
   check(little > 130 && little < 180 && stayed === '11 calm', `a short pull lets the page fall back (${little} degrees, ${stayed})`);
 
-  // The desk behind the pop-up: its things leave when the open book needs the room, and come back beside the closed one.
+  // The desk behind the pop-up: its things slide aside or leave when the open book needs the room, and come back beside the closed one.
   const desk = () => hc.evaluate(async () => {
     const parts = [...document.querySelectorAll('.cb-desk-full, .cb-desk-full .cb-desk-item')];
     const pictures = [...new Set(parts.map((x) => (getComputedStyle(x).backgroundImage.match(/url\("([^"]+)"/) || [])[1]).filter(Boolean))];
     const found = await Promise.all(pictures.map((u) => fetch(u).then((r) => r.ok, () => false)));
-    return `${pictures.length} ${found.every(Boolean)} ${parts.slice(1).filter((x) => x.style.opacity === '1').length}`;
+    const v = window.CORPORATE_BOOK.activeLightBox.app.viewer;
+    const box = v.parentElement[0].getBoundingClientRect();
+    const half = v.rightSheetWidth / (v.isClosedPage() ? 2 : 1);
+    const seen = parts.slice(1).filter((x) => x.style.opacity === '1').map((x) => x.getBoundingClientRect());
+    const under = seen.filter((r) => Math.abs(r.left + r.width * 0.4 - box.left - box.width / 2) < half && Math.abs(r.top + r.height / 2 - box.top - v.seamPositionY) < v.rightSheetHeight / 2);
+    return `${pictures.length} pictures ${found.every(Boolean)}, ${seen.length} things, ${under.length} under the book`;
   }).catch((e) => e.message);
   const reading = await desk();
   await hc.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(1)).catch(() => {});
   await hc.waitForTimeout(3500);
   const resting = await desk();
-  check(reading === '4 true 0' && resting === '4 true 3' && await hc.$('.cb-desk-switch') === null, `the pop-up lies on the desk; coffee, plant and pen make room for the open book (${reading}, ${resting})`);
+  check(/^4 pictures true, \d things, 0 under/.test(reading) && resting === '4 pictures true, 3 things, 0 under the book' && await hc.$('.cb-desk-switch') === null, `the pop-up lies on the desk; coffee, plant and pen make room for the open book (open: ${reading}; closed: ${resting})`);
   check(errors.length === 0 && lost.length === 0, `the 3D book runs without errors and finds all its files ${errors.concat(lost).join(' | ')}`);
   await hc.context().close();
 
