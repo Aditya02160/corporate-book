@@ -1171,7 +1171,7 @@ PARTS.book3d = async ({ browser, check, saveSettings }) => {
   check(jumped && jumped.colours.every(navy) && rest === '0/180', `a jump while the cover opens leaves it lying flat (${rest} ${JSON.stringify(jumped && jumped.colours)})`);
 
   // By hand: a page follows the mouse and turns; a short pull falls back; the cover is board, paper, board.
-  const spot = (side, down) => hc.evaluate(([x, y]) => { const v = window.CORPORATE_BOOK.activeLightBox.app.viewer; const r = v.parentElement[0].getBoundingClientRect(); return [r.left + v.seamPositionX + x * v.rightSheetWidth, r.top + v.seamPositionY + y * v.rightSheetHeight]; }, [side, down]);
+  const spot = (side, down, p = hc) => p.evaluate(([x, y]) => { const v = window.CORPORATE_BOOK.activeLightBox.app.viewer; const r = v.parentElement[0].getBoundingClientRect(); return [r.left + v.seamPositionX + x * v.rightSheetWidth, r.top + v.seamPositionY + y * v.rightSheetHeight]; }, [side, down]);
   const calmAt = () => hc.evaluate(() => { const a = window.CORPORATE_BOOK.activeLightBox.app; return `${a.currentPageNumber} ${a.viewer.sheets.every((x) => !x.isFlipping && (x.sheetAngle === 0 || x.sheetAngle === 180)) ? 'calm' : 'moving'}`; });
   const drag = async (from, to) => {
     await hc.mouse.move(...await spot(...from));
@@ -1273,6 +1273,32 @@ PARTS.book3d = async ({ browser, check, saveSettings }) => {
   const wire = await cal.evaluate(() => { const v = window.CORPORATE_BOOK.activeLightBox.app.viewer; const page = v.sheets.find((x) => x.sheetAngle === 180 && x.element.visible); const at = page.element.localToWorld(new THREE.Vector3(100, 0, 0)).sub(page.element.localToWorld(new THREE.Vector3())); return { top: v.cbTop, loops: v.spiral.children[0].count, down: at.y < -50 }; }).catch((e) => e.message);
   check(wire.top === true && wire.loops > 20 && wire.down === true && cal.problems.length === 0, `a calendar with a wire binding hangs from its top edge (${JSON.stringify(wire)}) ${cal.problems.join(' | ')}`);
   await cal.context().close();
+
+  // Auto Play: a corner lifted by a resting mouse sinks when its page turns by itself; a reader who takes a page stops it.
+  const auto = await open(hard.url, { autoPlay: 'true', autoPlayStart: 'true', autoPlayDuration: 5000 });
+  const now = () => auto.evaluate(() => { const a = window.CORPORATE_BOOK.activeLightBox.app; return { page: a.currentPageNumber, auto: a.autoPlay === true, corners: a.viewer.sheets.filter((x) => x.cbCorner > 0.01).length }; }).catch((e) => ({ page: e.message }));
+  await auto.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(9)).catch(() => {});
+  await auto.waitForTimeout(2200);
+  await auto.mouse.move(...await spot(0.8, 0.3, auto), { steps: 2 });
+  await auto.mouse.move(...await spot(0.95, 0.45, auto), { steps: 2 });
+  await auto.waitForTimeout(900);
+  const lifted = await now();
+  await auto.waitForFunction(() => window.CORPORATE_BOOK.activeLightBox.app.currentPageNumber > 9, null, { timeout: 15000 }).catch(() => {});
+  await auto.waitForTimeout(2200);
+  const alone = await now();
+  check(lifted.corners === 1 && alone.page > 9 && alone.corners === 0, `a lifted corner sinks when Auto Play turns its page (${JSON.stringify([lifted, alone])})`);
+  await auto.mouse.move(...await spot(0.9, 0.2, auto));
+  await auto.mouse.down();
+  await auto.mouse.move(...await spot(0.2, 0.2, auto), { steps: 8 });
+  const held = await now();
+  await auto.waitForTimeout(6500);
+  const later = await now();
+  await auto.mouse.move(...await spot(-0.5, 0.2, auto), { steps: 5 });
+  await auto.mouse.up();
+  await auto.waitForTimeout(3500);
+  const done = await now();
+  check(held.page === later.page && !later.auto && done.page === held.page + 2 && auto.problems.length === 0, `taking a page stops Auto Play, and letting go turns one page (${JSON.stringify([held, later, done])}) ${auto.problems.join(' | ')}`);
+  await auto.context().close();
 
   // Covers outside the reader are 3D books too.
   const shelf = await read(`${BASE}/?post_type=corporate_book`, (b) => /cb-3d-front/.test(b));

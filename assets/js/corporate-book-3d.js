@@ -435,6 +435,8 @@
         var options = viewer.app.options;
         var usual = options.duration;
         var pulled = sheet.cbPulled || 0;
+        cancelAnimationFrame(sheet.cbFrame); // a corner that is still moving
+        var corner = sheet.cbCorner || 0;
         var rested = from < 8 || from > 172;
         sheet.cbTo = to;
         if (!(performance.now() - sheet.cbTaken < 1500)) { // not taken by hand: no two turns are quite the same
@@ -447,6 +449,9 @@
         if (sheet.currentTween) {
           sheet.currentTween.easing(function (k) {
             sheet.cbPulled = pulled * (1 - k);
+            if (corner) {
+              sheet.cbCorner = corner * Math.max(0, 1 - 3 * k); // lifted by a resting mouse: it sinks as the page turns
+            }
             // Taken up from rest: quick lift, then it falls and floats. Let go in the air: it just falls.
             return rested ? (k < 0.5 ? 0.5 * Math.pow(2 * k, 1.7) : 1 - 0.5 * Math.pow(2 * (1 - k), 2.1)) : 1 - Math.pow(1 - k, 2);
           });
@@ -831,6 +836,9 @@
           this.dragSheet = hand.sheet;
           this.canSwipe = false;
           this.updatePendingStatusClass(true);
+          if (this.app.autoPlay) {
+            this.app.setAutoPlay(false); // the reader takes over; the play button starts it again
+          }
         } else if (touch) {
           hand = this.cbHand = null; // scrolling the web page, or a swipe the other way
         }

@@ -303,49 +303,43 @@
 
   function settled(viewer) {
     return (viewer.sheets || []).every(function (s) {
-      return s.cbPeel || s.sheetAngle === 0 || s.sheetAngle === 180;
+      return s.sheetAngle === 0 || s.sheetAngle === 180;
     });
   }
 
   function addPeel(app) {
     var viewer = app.viewer;
     var lifted = null;
-    var frame = null;
-    // The realistic book lifts just the corner (cbCorner, 0 to 1); the plain one tilts the whole page (sheetAngle).
-    var what = viewer.cbReal ? 'cbCorner' : 'sheetAngle';
-    var animate = function (sheet, to, done) {
-      cancelAnimationFrame(frame);
-      var from = sheet[what] || 0;
+    var onRight = false;
+    // Every page has its own animation: one corner can still sink while another lifts.
+    var animate = function (sheet, to) {
+      cancelAnimationFrame(sheet.cbFrame);
+      var from = sheet.cbCorner || 0;
       var start = null;
       var step = function (t) {
         start = start || t;
-        var k = Math.min(1, (t - start) / (viewer.cbReal ? 320 : 220));
-        sheet[what] = from + (to - from) * (1 - Math.pow(1 - k, 3));
+        var k = Math.min(1, (t - start) / 320);
+        sheet.cbCorner = from + (to - from) * (1 - Math.pow(1 - k, 3));
         sheet.updateAngle();
-        // Ask the viewer's render loop for a new frame.
-        viewer.renderRequestStatus = 'pending';
-        app.renderRequestStatus = 'pending';
+        app.renderRequestStatus = 'pending'; // asks for a new picture
         if (k < 1) {
-          frame = requestAnimationFrame(step);
-        } else if (done) {
-          done();
+          sheet.cbFrame = requestAnimationFrame(step);
         }
       };
-      frame = requestAnimationFrame(step);
+      sheet.cbFrame = requestAnimationFrame(step);
     };
     var drop = function () {
-      if (!lifted) {
-        return;
+      if (lifted) {
+        animate(lifted, 0);
+        lifted = null;
       }
-      var sheet = lifted;
-      lifted = null;
-      animate(sheet, viewer.cbReal ? 0 : sheet.cbRest, function () {
-        sheet.cbPeel = false;
-      });
     };
     $(app.element).on('mousemove.cbpeel', function (e) {
       if (viewer.isBooklet || viewer.isVertical() || app.zoomValue > 1 || !settled(viewer)) {
         return;
+      }
+      if (lifted && lifted.sheetAngle > 90 !== onRight) {
+        lifted = null; // it has been turned since; its corner sank on the way
       }
       var rect = app.element[0].getBoundingClientRect();
       var pad = (app.dimensions && app.dimensions.padding) || { top: 0, left: 0, right: 0, bottom: 0 };
@@ -361,23 +355,10 @@
       drop();
       if (sheet) {
         lifted = sheet;
-        sheet.cbPeel = true;
-        sheet.cbRest = sheet.sheetAngle;
-        animate(sheet, viewer.cbReal ? 1 : side === 'right' ? 158 : 22);
+        onRight = side === 'right';
+        animate(sheet, 1);
       }
-    }).on('mouseleave.cbpeel mousedown.cbpeel touchstart.cbpeel', function () {
-      if (lifted && viewer.cbReal) {
-        drop(); // the corner sinks back while the page already turns
-      } else if (lifted) {
-        // Back to rest at once so a click flips from the normal position.
-        cancelAnimationFrame(frame);
-        lifted.sheetAngle = lifted.cbRest;
-        lifted.updateAngle();
-        viewer.renderRequestStatus = 'pending';
-        lifted.cbPeel = false;
-        lifted = null;
-      }
-    });
+    }).on('mouseleave.cbpeel mousedown.cbpeel touchstart.cbpeel', drop);
   }
 
   function addOpening(app) {

@@ -4,7 +4,7 @@ Tags: corporate book, 3d book, pdf viewer, pdf embed, pdf
 Requires at least: 4.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -184,6 +184,11 @@ Developers can change who counts as subscribed with the `corporate_book_user_is_
 3. Go to **Corporate Book > Add New**.
 
 == Changelog ==
+
+= 1.3.1 =
+* Fixed: with Auto Play on, the book went on turning while a reader held a page. Taking a page now stops Auto Play; its button starts it again.
+* Fixed: a page corner lifted by a resting mouse stayed lifted after the page turned by itself or with the keyboard, or after a quick move to the other corner.
+* Fixed: All Magazines and the magazine page stuck to the site header in some themes.
 
 = 1.3.0 =
 * New: a more realistic 3D book: rounded cover boards, real page edges, pages that bow into the spine, soft light, and shadows that move with the page.
