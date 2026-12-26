@@ -97,7 +97,7 @@
  * Realistic book and reading desk.
  * - Opening: a book that starts on its cover opens by itself once it is on screen.
  * - Corner peel (3D): the top page lifts a little when the mouse nears its outer bottom corner.
- * - Reading desk: books lie on a desk with a lamp the reader can switch on and off, on the page and in the pop-up.
+ * - Reading desk: books lie on a sunlit oak desk with coffee, a plant and a pen, on the page and in the pop-up.
  */
 (function ($) {
   'use strict';
@@ -111,38 +111,14 @@
   }
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // ---- Reading desk: rendered objects on a walnut top. They slide aside when the book needs the room. ----
-  var DESK_ITEMS = ['plant', 'pen', 'glasses', 'cup', 'lamp'];
+  // ---- Reading desk ----
+  // The things on it, and the part of each picture that is solid (left, top, right, bottom); the rest is shadow and air.
+  var DESK_ITEMS = { plant: [0.11, 0.26, 0.58, 0.79], cup: [0.11, 0.15, 0.75, 0.79], pen: [0.15, 0.19, 0.86, 0.85] };
 
-  function storedLight() {
-    try {
-      return localStorage.getItem('cbDeskLight') !== 'off';
-    } catch (e) {
-      return true;
-    }
-  }
-
-  function setLight(on) {
-    var text = G().deskText || {};
-    var label = on ? text.lightOff : text.lightOn;
-    $('.cb-desk, .cb-on-desk').toggleClass('cb-light-off', !on);
-    $('.cb-desk-switch').attr({ 'aria-pressed': on ? 'true' : 'false', title: label, 'aria-label': label });
-  }
-
-  function deskLayers() {
-    return '<div class="cb-desk-glow"></div>' + DESK_ITEMS.map(function (item) {
-      return '<i class="cb-desk-item cb-desk-' + item + '">' + ('cup' === item ? '<b></b><b></b>' : '') + '</i>';
-    }).join('') + '<div class="cb-desk-dim"></div>';
-  }
-
-  function deskSwitch() {
-    return $('<button type="button" class="cb-desk-switch"></button>').on('click', function () {
-      var on = !!$('.cb-light-off').length;
-      setLight(on);
-      try {
-        localStorage.setItem('cbDeskLight', on ? 'on' : 'off');
-      } catch (e) { /* private window */ }
-    });
+  function deskItems() {
+    return Object.keys(DESK_ITEMS).map(function (item) {
+      return '<i class="cb-desk-item cb-desk-' + item + '" data-item="' + item + '"></i>';
+    }).join('');
   }
 
   // A book on the page: the desk goes around it.
@@ -150,10 +126,9 @@
     if (!G().deskScene || el.closest('.cb-desk') || el.closest('.df-lightbox-wrapper, .df-lightbox')) {
       return;
     }
-    var desk = $('<div class="cb-desk"></div>').html(deskLayers());
+    var desk = $('<div class="cb-desk"></div>').html(deskItems());
     $(el).before(desk);
-    desk.append(el, deskSwitch());
-    setLight(storedLight());
+    desk.append(el);
   }
 
   // The pop-up: the desk fills the screen behind the book.
@@ -164,10 +139,8 @@
     }
     box.lightboxWrapper.addClass('cb-on-desk');
     if (!box.backGround.children('.cb-desk').length) {
-      box.backGround.append($('<div class="cb-desk cb-desk-full"></div>').html(deskLayers()));
-      box.controls.append(deskSwitch());
+      box.backGround.append($('<div class="cb-desk cb-desk-full"></div>').html(deskItems()));
     }
-    setLight(storedLight());
   }
 
   // Size of one page as it is on screen. The room available for it is often much wider or higher.
@@ -178,7 +151,21 @@
     };
   }
 
-  // Moves every object that would lie under the book just far enough aside.
+  // Room beside the magazine, so that arrows and buttons lie on the wood. An upright pop-up has that room below it.
+  function sideRoom(app) {
+    var layout = app.calculateLayout;
+    var own;
+    app.calculateLayout = function () {
+      own = own || [this.options.paddingLeft, this.options.paddingRight];
+      var room = own[0] && window.innerWidth > 700 && (!this.options.isLightBox || window.innerWidth > window.innerHeight) ? 56 : 0; // own 0: the scrolling reader
+      this.options.paddingLeft = Math.max(own[0], room);
+      this.options.paddingRight = Math.max(own[1], room);
+      return layout.apply(this, arguments);
+    };
+  }
+
+  // Sizes the things to the magazine and slides those that would lie under it aside. One that would leave the desk
+  // for the most part goes altogether: a clean edge looks better than a sliver of a cup.
   function clearDesk(app) {
     var viewer = app.viewer;
     var root = app.options.isLightBox ? CB.activeLightBox && CB.activeLightBox.backGround : app.element;
@@ -189,32 +176,61 @@
     var area = desk.getBoundingClientRect();
     var rect = app.container[0].getBoundingClientRect();
     var pad = app.dimensions.padding;
-    var one = viewer.isClosedPage && viewer.isClosedPage() || viewer.isSingle;
     var page = pageSize(viewer);
-    var w = page.w * (one ? 0.54 : 1.04);
-    var h = page.h * 0.53;
+    var one = viewer.isClosedPage && viewer.isClosedPage() || viewer.isSingle;
+    var top = viewer.isVertical && viewer.isVertical();
+    var w = page.w * (one || top ? 0.54 : 1.04) + 12;
+    var h = page.h * (one || !top ? 0.53 : 1.04) + 12;
     var cx = rect.left - area.left + pad.left + (rect.width - pad.left - pad.right) / 2;
     var cy = rect.top - area.top + pad.top + (rect.height - pad.top - pad.bottom) / 2;
+    if (viewer.bookShadow && !top) { // the flat book: the viewer neither sizes nor shows its shadow
+      var right = viewer.isSingle ? app.currentPageNumber % 2 === 1 : app.currentPageNumber === 1;
+      viewer.bookShadow.css({
+        display: 'block',
+        top: 'calc(50% - ' + page.h / 2 + 'px)',
+        height: page.h,
+        left: one && right === !app.isRTL ? '50%' : 'calc(50% - ' + page.w + 'px)',
+        width: page.w * (one ? 1 : 2)
+      });
+    }
+    desk.style.setProperty('--cb-mm', (page.w / 270).toFixed(3) + 'px'); // the magazine is drawn a little larger than life
+    // Upright screens have room below the magazine: the arrows go there, off the text.
+    var low = cy + h;
+    var foot = low + area.top - rect.top + 18;
+    var under = window.innerWidth < window.innerHeight && foot + 26 < rect.height - pad.bottom;
+    app.container[0].style.setProperty('--cb-foot', under ? Math.round(foot) + 'px' : '50%');
+    low += under ? 44 : 0;
+    // On a phone the buttons fill head and foot: there a thing stays only if nearly all of it is seen between them.
+    var phone = area.width <= 700;
+    var head = phone ? 56 : 0;
+    var floor = area.height - (phone ? pad.bottom : 0);
     $(desk).children('.cb-desk-item').each(function () {
-      var left = this.offsetLeft;
-      var top = this.offsetTop;
-      var right = left + this.offsetWidth;
-      var bottom = top + this.offsetHeight;
+      var solid = DESK_ITEMS[this.getAttribute('data-item')];
+      var left = this.offsetLeft + this.offsetWidth * solid[0];
+      var right = this.offsetLeft + this.offsetWidth * solid[2];
+      var up = this.offsetTop + this.offsetHeight * solid[1];
+      var down = this.offsetTop + this.offsetHeight * solid[3];
       var x = 0;
       var y = 0;
-      if (right > cx - w && left < cx + w && bottom > cy - h && top < cy + h) {
+      var gone = false;
+      if (right > cx - w && left < cx + w && down > cy - h && up < low) {
         x = left + right < 2 * cx ? cx - w - right : cx + w - left;
-        y = top + bottom < 2 * cy ? cy - h - bottom : cy + h - top;
-        // The shorter way; the empty border of the picture may reach under the book.
+        y = up + down < 2 * cy ? cy - h - down : low - up;
         if (Math.abs(x) <= Math.abs(y)) {
-          x *= 0.94;
           y = 0;
         } else {
-          y *= 0.94;
           x = 0;
+        }
+        var seenX = Math.min(right + x, area.width) - Math.max(left + x, 0);
+        var seenY = Math.min(down + y, floor) - Math.max(up + y, head);
+        gone = Math.min(seenX / (right - left), seenY / (down - up)) < (phone ? 0.8 : 0.45);
+        if (gone) {
+          x += (x > 0 ? 1 : x < 0 ? -1 : 0) * this.offsetWidth;
+          y += (y > 0 ? 1 : y < 0 ? -1 : 0) * this.offsetHeight;
         }
       }
       this.style.transform = x || y ? 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)' : '';
+      this.style.opacity = gone ? 0 : 1; // hidden until measured
     });
   }
 
@@ -227,6 +243,9 @@
       if (app && app.executeCallback && !app.cbDesk) {
         var callback = app.executeCallback;
         app.cbDesk = true;
+        if (G().deskScene) {
+          sideRoom(app);
+        }
         app.executeCallback = function (name) {
           if ('onPagesReady' === name || 'afterResize' === name || 'onPageChanged' === name) {
             clearDesk(this);

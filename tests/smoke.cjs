@@ -596,6 +596,23 @@ PARTS.accounts = async ({ browser, page, fixtures, check, jsErrors, missingAsset
   await d.waitForTimeout(1500);
   check(await d.$('.cb-desk') === null && deskErrors.length === 0, `by default the book shows plain, without the desk background ${deskErrors.join(' | ')}`);
   await d.close();
+  // The same page with the desk on: it lies around the magazine, and the arrows lie beside the magazine, not over its text.
+  const k = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  k.setDefaultTimeout(60000);
+  k.on('pageerror', (e) => deskErrors.push(e.message));
+  await k.addInitScript(() => { let v; Object.defineProperty(window, 'corporateBookWPGlobal', { configurable: true, get: () => v, set: (x) => { v = Object.assign(x, { deskScene: true }); } }); });
+  await k.goto(`${BASE}/?pagename=book-test`);
+  await k.waitForFunction(() => { const a = window.jQuery && window.jQuery('.cb-desk ._df_book').data('df-app'); return a && a.viewer && a.pageCount; }).catch(() => {});
+  await k.waitForTimeout(1500);
+  await k.evaluate(() => window.jQuery('._df_book').data('df-app').gotoPage(3)).catch(() => {});
+  await k.waitForTimeout(3000);
+  const beside = await k.evaluate(() => {
+    const a = window.jQuery('.cb-desk ._df_book').data('df-app');
+    const box = a.container[0].getBoundingClientRect();
+    return Math.round(document.querySelector('.cb-desk .df-ui-next .df-ui-btn').getBoundingClientRect().left - box.left - box.width / 2 - a.viewer.rightSheetWidth);
+  }).catch((e) => e.message);
+  check(beside >= 0 && deskErrors.length === 0, `on a page the desk lies around the magazine, and the arrows beside it (${beside} px) ${deskErrors.join(' | ')}`);
+  await k.close();
 };
 
 // ---- Print shop and everything around it ----
@@ -1192,18 +1209,18 @@ PARTS.book3d = async ({ browser, check, saveSettings }) => {
   const stayed = await calmAt().catch(() => '');
   check(little > 130 && little < 180 && stayed === '11 calm', `a short pull lets the page fall back (${little} degrees, ${stayed})`);
 
-  // The desk behind the pop-up.
+  // The desk behind the pop-up: its things leave when the open book needs the room, and come back beside the closed one.
   const desk = () => hc.evaluate(async () => {
-    const items = [...document.querySelectorAll('.cb-desk-full, .cb-desk-full .cb-desk-item')];
-    const pictures = [...new Set(items.map((x) => (getComputedStyle(x).backgroundImage.match(/url\("([^"]+)"/) || [])[1]).filter(Boolean))];
+    const parts = [...document.querySelectorAll('.cb-desk-full, .cb-desk-full .cb-desk-item')];
+    const pictures = [...new Set(parts.map((x) => (getComputedStyle(x).backgroundImage.match(/url\("([^"]+)"/) || [])[1]).filter(Boolean))];
     const found = await Promise.all(pictures.map((u) => fetch(u).then((r) => r.ok, () => false)));
-    return `${items.length} ${pictures.length} ${found.every(Boolean)} ${document.querySelector('.df-lightbox-wrapper').classList.contains('cb-light-off') ? 'dark' : 'light'}`;
+    return `${pictures.length} ${found.every(Boolean)} ${parts.slice(1).filter((x) => x.style.opacity === '1').length}`;
   }).catch((e) => e.message);
-  const light = await desk();
-  await hc.click('.df-lightbox-controls .cb-desk-switch').catch(() => {});
-  const dark = await desk();
-  await hc.click('.df-lightbox-controls .cb-desk-switch').catch(() => {});
-  check(light === '6 6 true light' && dark === '6 6 true dark', `the pop-up lies on the desk, and its lamp can be switched off (${light}, ${dark})`);
+  const reading = await desk();
+  await hc.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.gotoPage(1)).catch(() => {});
+  await hc.waitForTimeout(3500);
+  const resting = await desk();
+  check(reading === '4 true 0' && resting === '4 true 3' && await hc.$('.cb-desk-switch') === null, `the pop-up lies on the desk; coffee, plant and pen make room for the open book (${reading}, ${resting})`);
   check(errors.length === 0 && lost.length === 0, `the 3D book runs without errors and finds all its files ${errors.concat(lost).join(' | ')}`);
   await hc.context().close();
 
@@ -1229,11 +1246,17 @@ PARTS.book3d = async ({ browser, check, saveSettings }) => {
     await ph.waitForTimeout(3500);
   }
   const phonePage = await ph.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.currentPageNumber).catch(() => 0);
-  check(finger > 60 && finger < 150 && phonePage > 9, `on a phone the page follows the finger, also from the arrow (${finger} degrees, page ${phonePage})`);
-  if (start) await ph.touchscreen.tap(start.x + start.w * 0.85, start.y);
+  check(finger > 60 && finger < 150 && phonePage > 9, `on a phone the page follows the finger (${finger} degrees, page ${phonePage})`);
+  // Upright, the arrows lie on the desk below the magazine.
+  const arrow = await ph.evaluate(() => {
+    const v = window.CORPORATE_BOOK.activeLightBox.app.viewer;
+    const r = document.querySelector('.df-lightbox-wrapper .df-ui-next .df-ui-btn').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, clear: Math.round(r.top - v.parentElement[0].getBoundingClientRect().top - v.seamPositionY - v.rightSheetHeight / 2) };
+  }).catch(() => null);
+  if (arrow) await ph.touchscreen.tap(arrow.x, arrow.y);
   await ph.waitForTimeout(3000);
   const tapped = await ph.evaluate(() => window.CORPORATE_BOOK.activeLightBox.app.currentPageNumber).catch(() => 0);
-  check(tapped === phonePage + 2, `a tap on the arrow turns one page (${phonePage} to ${tapped})`);
+  check(arrow && arrow.clear > 0 && tapped === phonePage + 2, `on an upright phone the arrow lies ${arrow && arrow.clear} px below the page, and a tap on it turns one page (${phonePage} to ${tapped})`);
   await phone.close();
 
   // Other shapes: a leaflet without a hard cover shows its first page on top; a calendar with a wire binding turns upward.

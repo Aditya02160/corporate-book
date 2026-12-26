@@ -129,7 +129,7 @@ class Corporate_Book_Settings {
       'desk_tilt'                    => __( 'The book leans back and to the side in perspective, like it is lying on a table (3D only). Off: straight on.', '3d-corporate-book' ),
       'desk_tilt_back'               => __( 'How far the book leans back, 0 to 30 degrees.', '3d-corporate-book' ),
       'desk_tilt_side'               => __( 'How far it turns sideways, -20 (left) to 20 (right) degrees.', '3d-corporate-book' ),
-      'desk_scene'                   => __( 'On: books lie on a walnut desk with a lamp, coffee, pen and glasses, on the page and in the pop-up. Readers can switch the lamp on and off. Off: the colour or image below is used.', '3d-corporate-book' ),
+      'desk_scene'                   => __( 'On: books lie on a sunlit oak desk with a cup of coffee, a plant and a pen, on the page and in the pop-up. Off: the colour or image below is used.', '3d-corporate-book' ),
       'bg_color'                     => __( 'Colour behind the book (when Reading Desk is off).', '3d-corporate-book' ),
       'bg_image'                     => __( 'Optional picture behind the book. It replaces the colour.', '3d-corporate-book' ),
       'post_urls'                    => __( 'On: every book gets its own web page, and /business-magazine/ lists them all.', '3d-corporate-book' ),

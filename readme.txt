@@ -4,7 +4,7 @@ Tags: corporate book, 3d book, pdf viewer, pdf embed, pdf
 Requires at least: 4.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.1
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -125,8 +125,8 @@ Readers can buy printed books as well as the digital subscription.
 ### Realistic book and reading desk
 * **Realistic Book** (Global Settings > General): a hard cover with rounded boards, visible page edges, pages that bow into the spine, and soft light and shadows. The closed book lies turned a little and follows the mouse. 3D mode only; readers who ask for reduced motion get a calm version.
 * **Turning by hand:** readers can take a page at any corner and pull it over with the mouse or a finger. Let go, it falls with the speed they gave it; a short pull lets it fall back. A click, the arrows and the keyboard work as before.
-* **Reading Desk:** books lie on a walnut desk with a lamp, coffee, a pen, glasses and a plant, on the page and in the pop-up. The objects move aside for the open book. A button switches the lamp off; the choice is remembered in the reader's browser.
-* **Covers** in All Magazines, on cards and on a magazine's own page are 3D books that open a little when the mouse comes near. A shelf (`[corporate_book books="all" type="thumb" shelf="true"]`) is made of the same walnut, unless you choose your own shelf picture.
+* **Reading Desk:** books lie on a sunlit oak desk with a cup of coffee, a plant and a pen, on the page and in the pop-up. The things make room for the open book. The wood and the plant are photographed and scanned (Poly Haven, public domain).
+* **Covers** in All Magazines, on cards and on a magazine's own page are 3D books that open a little when the mouse comes near. A shelf (`[corporate_book books="all" type="thumb" shelf="true"]`) is made of the same oak, unless you choose your own shelf picture.
 * **Spiral 3D Book** has metal wire loops and holes in the pages; **Calendar Mode** uses the same paper, bound at the top.
 
 ### Library page
@@ -184,6 +184,14 @@ Developers can change who counts as subscribed with the `corporate_book_user_is_
 3. Go to **Corporate Book > Add New**.
 
 == Changelog ==
+
+= 1.4.0 =
+* New: the Reading Desk is redesigned: photographed oak in soft daylight, a cup of coffee, a plant and a pen, in their true size beside the magazine. It is calmer, and the things leave completely when the open book needs the room.
+* Removed: the desk lamp, its button and the dark mode.
+* Changed: arrows, close, bookmark and link button on the desk are round, navy on white, so they can be seen on every page. The last two show a sign instead of their text and no longer cover the corner of the magazine; on an upright phone the arrows lie below it.
+* Changed: the shelf in book lists is made of the same oak.
+* Changed: on a page the arrows lie on the desk beside the magazine instead of over its edges.
+* Fixed: the flat (2D) book had no shadow on the desk.
 
 = 1.3.1 =
 * Fixed: with Auto Play on, the book went on turning while a reader held a page. Taking a page now stops Auto Play; its button starts it again.

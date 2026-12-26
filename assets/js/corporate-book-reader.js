@@ -156,6 +156,7 @@
     var marks = el('div', 'cb-marks');
     var add = el('button', 'cb-mark-add', '☆ ' + cfg.mark);
     add.type = 'button';
+    add.title = cfg.mark; // on the reading desk both buttons are round and show only a sign
     function draw() {
       marks.textContent = '';
       marks.appendChild(add);
@@ -189,6 +190,7 @@
     if (opt.cbShare) {
       var share = el('button', 'cb-share', cfg.share);
       share.type = 'button';
+      share.title = cfg.share;
       var out = el('input', 'cb-share-out');
       out.readOnly = true;
       out.hidden = true;
@@ -201,6 +203,7 @@
           out.focus();
           if (navigator.clipboard) { navigator.clipboard.writeText(a.data.url).catch(function () {}); }
           share.textContent = cfg.copied;
+          share.classList.add('cb-copied');
         });
       };
       bar.appendChild(share);

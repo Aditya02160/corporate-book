@@ -4,7 +4,7 @@
  * Plugin Name: Corporate Book
  * Description: Realistic 3D Corporate Books, PDF viewer and PDF embed for WordPress.
  *
- * Version: 1.3.1
+ * Version: 1.4.0
  * Text Domain: 3d-corporate-book
  * Author: aditya
  * License: GPLv2 or later
@@ -47,7 +47,7 @@ if ( !class_exists( 'Corporate_Book' ) ) {
      *
      * @var string
      */
-    public $version = '1.3.1';
+    public $version = '1.4.0';
 
     /**
      * The name of the plugin.
@@ -500,7 +500,7 @@ if ( !class_exists( 'Corporate_Book' ) ) {
       $this->defaults['desk_tilt_side']    = array( 'std' => -6, 'title' => __( 'Turn to the Side (degrees)', '3d-corporate-book' ), 'desc' => __( '-20 to 20. Negative turns left, positive turns right.', '3d-corporate-book' ) );
       $this->defaults['site_header'] = array( 'std' => 'true', 'title' => __( 'Site Header Bar', '3d-corporate-book' ), 'desc' => __( 'A bar at the top of every page with All Magazines, Subscription, Cart, My Account and a search box. Turn off if your theme menu already has these links.', '3d-corporate-book' ), 'choices' => $bool );
       $this->defaults['delete_data'] = array( 'std' => 'false', 'title' => __( 'Delete Settings on Uninstall', '3d-corporate-book' ), 'desc' => __( 'Off (recommended): settings, pages and the reader role stay when you delete the plugin, so uploading a new version keeps everything. On: deleting the plugin removes them.', '3d-corporate-book' ), 'choices' => $bool );
-      $this->defaults['desk_scene'] = array( 'std' => 'false', 'title' => __( 'Reading Desk', '3d-corporate-book' ), 'desc' => __( 'Books lie on a walnut desk with a lamp, coffee, a pen and glasses, on the page and in the pop-up. Readers can switch the lamp on and off.', '3d-corporate-book' ), 'choices' => $bool );
+      $this->defaults['desk_scene'] = array( 'std' => 'false', 'title' => __( 'Reading Desk', '3d-corporate-book' ), 'desc' => __( 'Books lie on a sunlit oak desk with a cup of coffee, a plant and a pen, on the page and in the pop-up.', '3d-corporate-book' ), 'choices' => $bool );
       // Print copies: Global Settings > Shipping & Selling.
       $this->defaults['print_enable']     = array( 'std' => 'true', 'title' => __( 'Sell Print Copies', '3d-corporate-book' ), 'desc' => __( 'Readers can buy printed books with a cart and have them delivered in India.', '3d-corporate-book' ), 'choices' => $bool );
       $this->defaults['print_unit_cost']   = array( 'std' => '250', 'title' => __( 'Product Cost per Copy', '3d-corporate-book' ), 'desc' => __( 'What one printed copy costs you to make or buy, in rupees. Only used to work out your profit; readers never see it. A book can have its own cost.', '3d-corporate-book' ), 'type' => 'number', 'attr' => array( 'step' => 'any', 'min' => '0' ) );
@@ -747,7 +747,6 @@ if ( !class_exists( 'Corporate_Book' ) ) {
         $data['flipbook3DTiltAngleLeft'] = min( 20, max( -20, (int) $this->get_config( 'desk_tilt_side' ) ) );
       }
       $data['deskScene'] = 'true' === $this->get_config( 'desk_scene' );
-      $data['deskText']  = array( 'lightOff' => __( 'Turn the lamp off', '3d-corporate-book' ), 'lightOn' => __( 'Turn the lamp on', '3d-corporate-book' ) );
 
       //registers a variable that stores the location of plugin
       ?>
